@@ -1,5 +1,5 @@
 import type { Graf } from './graf'
-import type { CsaladVonal, ElhelyezettSzemely, ElrendezesBeallitasok } from './tipusok'
+import type { CsaladVonal, Doboz, ElhelyezettSzemely, ElrendezesBeallitasok } from './tipusok'
 
 export interface Intervallum {
   kezd: number
@@ -114,6 +114,7 @@ export function vonalakSzamitasa(
     const gyermekek = cs.gyermekek.map((id) => hely.get(id)!)
     let hazassag: string | null = null
     let horgony: Pont | null = null
+    let doboz: Doboz | null = null
 
     if (szulok.length === 2) {
       const [bal, jobb] = szulok
@@ -122,21 +123,24 @@ export function vonalakSzamitasa(
         const y = bal.y + H / 2
         hazassag = `M ${k(bal.x + W)} ${k(y)} H ${k(jobb.x)}`
         horgony = { x: (bal.x + W + jobb.x) / 2, y }
+        doboz = bovites(bovites(null, bal.x + W, y), jobb.x, y)
       } else if (bal.y === jobb.y) {
         // a két házastárs között más is áll (3+ házasság): U alakú összekötő a kártyák alatt
         const alj = bal.y + H
         hazassag = `M ${k(kozepX(bal))} ${k(alj)} V ${k(alj + U_MELYSEG)} H ${k(kozepX(jobb))} V ${k(alj)}`
         horgony = { x: (kozepX(bal) + kozepX(jobb)) / 2, y: alj + U_MELYSEG }
+        doboz = bovites(bovites(null, kozepX(bal), alj), kozepX(jobb), alj + U_MELYSEG)
       } else {
         // eltérő sorban álló házastársak (csak körkörös adatnál): ferde összekötő
         hazassag = `M ${k(kozepX(bal))} ${k(bal.y + H / 2)} L ${k(kozepX(jobb))} ${k(jobb.y + H / 2)}`
         horgony = { x: (kozepX(bal) + kozepX(jobb)) / 2, y: Math.max(bal.y, jobb.y) + H }
+        doboz = bovites(bovites(null, kozepX(bal), bal.y + H / 2), kozepX(jobb), jobb.y + H / 2)
       }
     } else if (szulok.length === 1) {
       horgony = { x: kozepX(szulok[0]), y: szulok[0].y + H }
     }
 
-    vonalak.push({ csaladId: cs.id, hazassag, leszarmazas: null })
+    vonalak.push({ csaladId: cs.id, hazassag, leszarmazas: null, doboz })
     // szülő nélküli családnál egyetlen gyermeket nincs mivel összekötni
     if (gyermekek.length === 0 || (horgony === null && gyermekek.length < 2)) continue
 
@@ -172,10 +176,20 @@ export function vonalakSzamitasa(
       let d = f.horgony ? `M ${k(f.horgony.x)} ${k(f.horgony.y)} V ${k(y)} ` : ''
       d += `M ${k(f.kezd)} ${k(y)} H ${k(f.veg)}`
       for (const gy of f.gyermekek) d += ` M ${k(kozepX(gy))} ${k(y)} V ${k(gy.y)}`
-      vonalak[f.vonalIndex].leszarmazas = d
+      const vonal = vonalak[f.vonalIndex]
+      vonal.leszarmazas = d
+      let doboz = bovites(bovites(vonal.doboz, f.kezd, y), f.veg, y)
+      if (f.horgony) doboz = bovites(doboz, f.horgony.x, f.horgony.y)
+      for (const gy of f.gyermekek) doboz = bovites(doboz, kozepX(gy), gy.y)
+      vonal.doboz = doboz
     })
   }
   return vonalak
+}
+
+function bovites(doboz: Doboz | null, x: number, y: number): Doboz {
+  if (!doboz) return { x1: x, y1: y, x2: x, y2: y }
+  return { x1: Math.min(doboz.x1, x), y1: Math.min(doboz.y1, y), x2: Math.max(doboz.x2, x), y2: Math.max(doboz.y2, y) }
 }
 
 // Egy tizedesjegyre kerekítve, hogy az SVG útvonal rövid és olvasható maradjon

@@ -160,6 +160,9 @@ class KepCimkezesIT extends Neo4jIntegracioTeszt {
         assertEquals(kep1, szam(graf, "$.profilkepek[0].kepId"));
         assertEquals("/api/kepek/" + kep1 + "/fajl", JsonPath.read(graf, "$.profilkepek[0].url"));
         assertEquals(0.2, (Double) JsonPath.read(graf, "$.profilkepek[0].y"), 1e-9);
+        // a kép pixelmérete a torzításmentes kivágáshoz (a feltöltött tesztkép 40×30)
+        assertEquals(40, szam(graf, "$.profilkepek[0].kepSzelesseg"));
+        assertEquals(30, szam(graf, "$.profilkepek[0].kepMagassag"));
 
         // Másik fotóra cserélve csak egy profilkép marad
         mockMvc.perform(put("/api/szemelyek/{id}/profilkep", i1)

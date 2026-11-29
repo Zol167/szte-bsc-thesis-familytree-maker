@@ -31,7 +31,7 @@ export interface ElrendezesBeallitasok {
 }
 
 export const ALAP_BEALLITASOK: ElrendezesBeallitasok = {
-  kartyaSzelesseg: 160,
+  kartyaSzelesseg: 190,
   kartyaMagassag: 70,
   hazastarsTav: 30,
   testverTav: 30,
@@ -49,11 +49,20 @@ export interface ElhelyezettSzemely {
   generacio: number
 }
 
+// Tengelyekkel párhuzamos befoglaló téglalap
+export interface Doboz {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
 // Egy család vonalai SVG útvonalként (path "d" attribútum)
 export interface CsaladVonal {
   csaladId: number
   hazassag: string | null // a két szülőt összekötő vonal
   leszarmazas: string | null // a családtól a gyermekekig vezető "fésű"
+  doboz: Doboz | null // a család összes vonalát befoglaló téglalap (a színezéshez)
 }
 
 export interface Elrendezes {

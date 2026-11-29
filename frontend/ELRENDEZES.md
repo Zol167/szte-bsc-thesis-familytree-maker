@@ -105,6 +105,34 @@ A kívánt helyek váltakozó söprésekből jönnek (12 kör, a végén még eg
   - A sávok egymás alatti sorrendjét teljes kereséssel választjuk ki, legfeljebb 5 sávig
     (5! = 120 eset): azt, amelyiknél a legkevesebb függőleges vonal metsz gyűjtővonalat.
 
+### 6. A családi vonalak színezése (`szinezes.ts`)
+
+A konzulens javaslatára minden család vonalai saját színt kapnak, így a kereszteződő vagy egymás
+mellett futó vonalak szemmel is követhetők.
+
+- **Paletta:** 7 kategorikus szín. Mindegyik legalább 3:1 kontrasztú a háttéren (#f4f1ea;
+  mért értékek 3,85–5,12), hogy a 2–3 képpontos vonalak is jól látsszanak. A kiinduló paletta négy
+  túl világos színét (narancs, türkiz, sárga, rózsaszín) ugyanazon színárnyalat sötétebb fokára
+  cseréltük. A pirosat elhagytuk, mert a narancstól normál látással is alig különbözik (ΔE 5,5).
+- **Mérés:** a színek páronkénti távolságát (OKLab ΔE×100) normál látással és szimulált
+  színtévesztéssel (protan, deutan) is kiszámoltuk; a kettő közül a kisebbet használjuk.
+- **Miért nem elég a sorrend:** a mérés szerint 7 színből nem lehet mindegyik pár
+  megkülönböztethető (színtévesztéssel már 4 színnél sem). Ezért nem rögzített sorrendben
+  osztjuk ki a színeket, hanem úgy, hogy az egymás mellett álló családok a lehető legtávolabbi
+  színeket kapják.
+- **Ütközés:** két család ütközik, ha a vonalaik befoglaló téglalapjai átfedik egymást (ilyenkor a
+  vonalaik keresztezhetik egymást vagy egymás mellett futnak), vagy ha közös személyük van (pl.
+  egy személy két házassága, illetve a szülőcsaládja és a saját családja).
+- **Kiosztás DSATUR-sorrendben:** mindig az a család kap színt, amelynek a szomszédai a legtöbbféle
+  színt használják. A választott szín az, amelyiknek a szomszédok színeitől mért legkisebb
+  távolsága a legnagyobb (max–min távolság).
+- **Második jelzés:** a szín nem egyedüli jelzés. Egy család vonalai fölé (vagy egy személyre)
+  mutatva a család vonalai megvastagodnak, a többi elem elhalványul; ugyanez történik az ősök vagy
+  leszármazottak kiemelésénél. A vonalak felirata megnevezi a házaspárt, és a színezés ki is
+  kapcsolható.
+- **Mérés:** a Kovács családban (16 család) 4 színnel minden ütköző családpár különböző színű
+  (`szinezes.spec.ts`).
+
 ## Speciális esetek
 
 | Eset | Kezelés |
@@ -148,8 +176,8 @@ Node 24, fejlesztői gép, egyszeri futás. A szintetikus fák álvéletlen, de 
 - **Hosszú élek:** a több generációt átívelő éleket (generációütközésnél) nem bontjuk fel köztes
   „ál-csúcsokra”, így ritkán egy vonal áthaladhat egy közbülső sor kártyáján.
 - **A keresztezés-csökkentés heurisztika:** a megtalált sorrend nem feltétlenül optimális.
-- **Nagyítás és mozgatás a 6. sprintben jön;** addig az „Igazítás az ablakhoz” kapcsoló kicsinyíti
-  a teljes fát az ablakba.
+- **Színtévesztők:** sűrű helyeken (sok egymást átfedő család) előfordulhat, hogy két szomszédos
+  család színe színtévesztéssel hasonló; ilyenkor a kiemelés (rámutatás) segít.
 
 ## Irodalom
 

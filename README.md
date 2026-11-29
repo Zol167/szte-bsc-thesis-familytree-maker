@@ -20,9 +20,39 @@ npm install
 npm run dev                          # http://localhost:5173 – a /api kéréseket a Vite a backendhez (8080) továbbítja
 ```
 
-Egy adott fa közvetlenül is megnyitható: `http://localhost:5173/?fa=<családfa azonosító>`.
 A rajz a saját elrendező algoritmussal készül (külső elrendező modul nélkül, natív SVG-vel).
-Az algoritmus leírása, mérései és irodalma: [frontend/ELRENDEZES.md](frontend/ELRENDEZES.md).
+Az algoritmus és a vonalszínezés leírása, mérései és irodalma: [frontend/ELRENDEZES.md](frontend/ELRENDEZES.md).
+
+A felület funkciói:
+- **Családfa nézet:**
+  - nagyítás görgővel, gombokkal és a `+` / `-` / `0` billentyűkkel
+  - mozgatás húzással vagy a nyilakkal
+  - egy személyre kattintva (vagy Enterrel) megnyílik a részletek panel
+- **Családi vonalak:** minden család saját színt kap, az egymást keresztező vagy egymás mellett futó
+  családok különbözőt. Egy személy vagy egy család vonalai fölé mutatva a család kiemelődik, a
+  többi elhalványul. A színezés kikapcsolható.
+- **Részletek panel:**
+  - adatok, profilkép
+  - szülők, házastársak, gyermekek, testvérek (kattintásra odaugrik)
+  - az ősök vagy leszármazottak kiemelése a fán
+  - a személy fotói, a profilkép beállítása
+  - lehetséges egyezések más felhasználók fáival
+- **Keresés:** név szerint, ékezet nélkül is; a találat a fán középre kerül.
+- **Fotók lap:**
+  - feltöltés
+  - a fotókon a címkekeretek és a nevek
+  - új címke keret húzásával, a keret újrarajzolása, profilkép beállítása, címke és fotó törlése
+- **GEDCOM importálása** párbeszédablakban (fájlválasztással vagy behúzással); az eredmény a
+  talált egyezések számát is mutatja.
+- **Felhasználó és értesítések:** a fejlécben választható az aktuális felhasználó (bejelentkezés
+  nincs). A harang az ütközés-detektálás értesítéseit mutatja: olvasottnak jelölés, a saját vagy a
+  másik felhasználó fájának megnyitása a megfelelő személynél. Az értesítések percenként
+  frissülnek.
+
+A nézet az URL-ben is megjelenik, így linkelhető:
+- `?fa=<id>`: egy családfa
+- `&szemely=<id>`: egy kiválasztott személy
+- `&lap=fotok&kep=<id>`: egy fotó
 
 ### Demó adatok
 

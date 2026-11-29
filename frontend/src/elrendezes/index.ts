@@ -14,6 +14,7 @@ import {
 import { vonalakSzamitasa } from './vonalak'
 
 export * from './tipusok'
+export { CSALAD_SZINEK, csaladSzinezes } from './szinezes'
 
 // Saját családfa-elrendező algoritmus (külső elrendező modul nélkül). A backend gráfjából
 // (személyek + családok) kiszámítja minden személy kártyájának helyét és a vonalakat:
