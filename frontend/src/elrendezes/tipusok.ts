@@ -4,6 +4,10 @@ export interface BemenetiSzemely {
   id: number
   szuletesiEv?: number | null // a testvérek sorrendjéhez
   nem?: string | null // házaspárnál alapértelmezésben a férj kerül balra
+  // csak a figyelmeztetések szövegéhez (ki érintett egy ellentmondásban)
+  vezeteknev?: string | null
+  keresztnev?: string | null
+  gedcomId?: string | null
 }
 
 export interface BemenetiCsalad {

@@ -46,7 +46,7 @@ describe('SzemelyPanel', () => {
 
   it('a személy fotói: megnyitás és profilképpé tétel', async () => {
     const { hivasok } = fetchHelyettesites({ 'GET /api/szemelyek/3/kepek': [KEP], 'PUT /api/szemelyek/3/profilkep': null })
-    const w = panel()
+    const w = panel({ szerkesztheto: true })
     await flushPromises()
     await w.find('.kep-elonezet').trigger('click')
     expect(w.emitted('kepMegnyitas')).toEqual([[7]])
@@ -74,5 +74,44 @@ describe('SzemelyPanel', () => {
     expect(w.text()).toContain('Szerepel bela „Másik fa” fájában is.')
     await w.find('.egyezes-lista .gomb').trigger('click')
     expect(w.emitted('faMegnyitas')).toEqual([[8, 77]])
+  })
+
+  it('más felhasználó fáján nincs szerkesztés és profilkép-beállítás', async () => {
+    fetchHelyettesites({ 'GET /api/szemelyek/3/kepek': [KEP] })
+    const w = panel()
+    await flushPromises()
+    expect(w.text()).not.toContain('Adatok szerkesztése')
+    expect(w.text()).not.toContain('Kapcsolatok szerkesztése')
+    expect(w.find('.panel-kepek .gomb').exists()).toBe(false)
+  })
+
+  it('a saját fán: adatok szerkesztése, új rokon, és a családok szerkesztése', async () => {
+    fetchHelyettesites({ 'GET /api/szemelyek/3/kepek': [] })
+    const w = panel({ szerkesztheto: true })
+    const gomb = (felirat: string) => w.findAll('button').find((b) => b.text() === felirat)!
+    await gomb('Adatok szerkesztése').trigger('click')
+    expect(w.emitted('szerkesztes')).toHaveLength(1)
+    await gomb('+ Házastárs').trigger('click')
+    await gomb('+ Gyermek').trigger('click')
+    expect(w.emitted('kapcsolatHozzaadas')).toEqual([['hazastars'], ['gyermek']])
+
+    const csaladok = w.findAll('.csalad-lista li').map((li) => li.text())
+    expect(csaladok[0]).toContain('Szülői család')
+    expect(csaladok[0]).toContain('Kovács István és Szabó Erzsébet')
+    expect(csaladok[1]).toContain('Házasság: Tóth Katalin')
+    expect(csaladok[1]).toContain('1 gyermek · 1891')
+    await w.findAll('.csalad-lista .gomb')[1].trigger('click')
+    expect(w.emitted('csaladSzerkesztes')).toEqual([[11]])
+  })
+
+  it('személy törlése megerősítés után', async () => {
+    const { hivasok } = fetchHelyettesites({ 'GET /api/szemelyek/3/kepek': [], 'DELETE /api/szemelyek/3': null })
+    const w = panel({ szerkesztheto: true })
+    await w.findAll('button').find((b) => b.text() === 'Személy törlése')!.trigger('click')
+    expect(w.find('.torles-megerosites').text()).toContain('Biztosan törlöd Kovács János adatait?')
+    await w.findAll('button').find((b) => b.text() === 'Igen, törlöm')!.trigger('click')
+    await flushPromises()
+    expect(hivasok.map((h) => h.kulcs)).toContain('DELETE /api/szemelyek/3')
+    expect(w.emitted('torolve')).toHaveLength(1)
   })
 })

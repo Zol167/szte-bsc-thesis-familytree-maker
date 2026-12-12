@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { kepCim, profilkepBeallitas, profilkepTorles, szemelyKepei } from '../api/kliens'
+import { kepCim, profilkepBeallitas, profilkepTorles, szemelyKepei, szemelyTorlese } from '../api/kliens'
 import type { CsaladfaGrafDto, EgyezesDto, KepDto, ProfilkepDto, SzemelyDto } from '../api/tipusok'
 import { eletEvek, teljesNev } from '../utils/formazas'
+import { nevLista, type KapcsolatTipus } from '../utils/kapcsolatMuveletek'
 import { profilkepKivagas } from '../utils/keret'
 import { leszarmazottak, osok, rokonsag } from '../utils/rokonsag'
 import type { KiemelesMod } from './tipusok'
@@ -13,6 +14,7 @@ const props = defineProps<{
   profilkep?: ProfilkepDto
   egyezesek: EgyezesDto[] // a személyre vonatkozó lehetséges egyezések más felhasználók fáiban
   kiemelesMod: KiemelesMod
+  szerkesztheto?: boolean // a fa tulajdonosa nézi: szerkesztés, törlés, kapcsolatok, profilkép
 }>()
 
 const emit = defineEmits<{
@@ -22,6 +24,10 @@ const emit = defineEmits<{
   kepMegnyitas: [kepId: number]
   profilkepValtozott: []
   faMegnyitas: [faId: number, szemelyId: number]
+  szerkesztes: []
+  torolve: []
+  kapcsolatHozzaadas: [tipus: KapcsolatTipus]
+  csaladSzerkesztes: [csaladId: number]
 }>()
 
 const szemelyek = computed(() => new Map(props.graf.szemelyek.map((sz) => [sz.id, sz])))
@@ -44,6 +50,53 @@ const csoportok = computed(() => [
   { cim: 'Gyermekek', idk: r.value.gyermekek, megjegyzes: () => '' },
   { cim: 'Testvérek', idk: r.value.testverek, megjegyzes: () => '' },
 ])
+
+// A személy családjai a szerkesztéshez: ahol gyermek (szülői család) és ahol szülő (saját család)
+const csaladjai = computed(() => {
+  const id = props.szemely.id
+  const szuloi = props.graf.csaladok
+    .filter((cs) => cs.gyermekIdk.includes(id))
+    .map((cs) => ({
+      csalad: cs,
+      cim: 'Szülői család',
+      leiras: cs.szuloIdk.length > 0 ? nevLista(cs.szuloIdk, nev) : 'a szülők nincsenek megadva',
+    }))
+  const sajat = props.graf.csaladok
+    .filter((cs) => cs.szuloIdk.includes(id))
+    .map((cs) => {
+      const tars = cs.szuloIdk.find((p) => p !== id)
+      return {
+        csalad: cs,
+        cim: tars === undefined ? 'Saját család (a másik szülő ismeretlen)' : `Házasság: ${nev(tars)}`,
+        leiras: [`${cs.gyermekIdk.length} gyermek`, cs.hazassagDatum].filter(Boolean).join(' · '),
+      }
+    })
+  return [...szuloi, ...sajat]
+})
+
+const torlesMegerosites = ref(false)
+const torlesFolyamatban = ref(false)
+const szerkesztesHiba = ref<string | null>(null)
+watch(
+  () => props.szemely.id,
+  () => {
+    torlesMegerosites.value = false
+    szerkesztesHiba.value = null
+  },
+)
+
+async function torles() {
+  torlesFolyamatban.value = true
+  szerkesztesHiba.value = null
+  try {
+    await szemelyTorlese(props.szemely.id)
+    emit('torolve')
+  } catch (e) {
+    szerkesztesHiba.value = (e as Error).message
+  } finally {
+    torlesFolyamatban.value = false
+  }
+}
 
 const kepek = ref<KepDto[]>([])
 const kepekToltese = ref(false)
@@ -108,6 +161,24 @@ function kiemelesValtas(mod: Exclude<KiemelesMod, null>) {
       <button type="button" class="gomb ikon bezaro" aria-label="A részletek bezárása" @click="emit('bezar')">×</button>
     </header>
 
+    <div v-if="szerkesztheto" class="panel-muveletek">
+      <div v-if="!torlesMegerosites" class="gombsor">
+        <button type="button" class="gomb kicsi" @click="emit('szerkesztes')">Adatok szerkesztése</button>
+        <button type="button" class="gomb kicsi veszelyes" @click="torlesMegerosites = true">Személy törlése</button>
+      </div>
+      <div v-else class="torles-megerosites" role="alert">
+        <p>
+          Biztosan törlöd {{ teljesNev(szemely) }} adatait? A családi kapcsolatai és a fotócímkéi is törlődnek;
+          a csak vele alkotott családok megszűnnek.
+        </p>
+        <div class="gombsor">
+          <button type="button" class="gomb kicsi veszelyes" :disabled="torlesFolyamatban" @click="torles">Igen, törlöm</button>
+          <button type="button" class="gomb kicsi" @click="torlesMegerosites = false">Mégse</button>
+        </div>
+      </div>
+      <p v-if="szerkesztesHiba" class="hiba-szoveg" role="alert">{{ szerkesztesHiba }}</p>
+    </div>
+
     <dl class="adatok">
       <div v-if="szemely.szuletesiDatum"><dt>Született</dt><dd>{{ szemely.szuletesiDatum }}</dd></div>
       <div v-if="szemely.halalozasiDatum"><dt>Elhunyt</dt><dd>{{ szemely.halalozasiDatum }}</dd></div>
@@ -123,6 +194,26 @@ function kiemelesValtas(mod: Exclude<KiemelesMod, null>) {
           <button type="button" class="rokon" @click="emit('kivalaszt', id)">
             <span class="rokon-nev">{{ nev(id) }}</span>
             <span class="halvany-szoveg">{{ [evek(id), csoport.megjegyzes(id)].filter(Boolean).join(' · ') }}</span>
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <section v-if="szerkesztheto" class="panel-szakasz">
+      <h3>Kapcsolatok szerkesztése</h3>
+      <div class="gombsor">
+        <button type="button" class="gomb kicsi" @click="emit('kapcsolatHozzaadas', 'szulo')">+ Szülő</button>
+        <button type="button" class="gomb kicsi" @click="emit('kapcsolatHozzaadas', 'hazastars')">+ Házastárs</button>
+        <button type="button" class="gomb kicsi" @click="emit('kapcsolatHozzaadas', 'gyermek')">+ Gyermek</button>
+      </div>
+      <ul v-if="csaladjai.length > 0" class="csalad-lista">
+        <li v-for="c in csaladjai" :key="c.csalad.id">
+          <span>
+            <span class="rokon-nev">{{ c.cim }}</span>
+            <span class="halvany-szoveg">{{ c.leiras }}</span>
+          </span>
+          <button type="button" class="gomb kicsi" :aria-label="`${c.cim} szerkesztése`" @click="emit('csaladSzerkesztes', c.csalad.id)">
+            Szerkesztés
           </button>
         </li>
       </ul>
@@ -145,18 +236,18 @@ function kiemelesValtas(mod: Exclude<KiemelesMod, null>) {
       <p v-if="hiba" class="hiba-szoveg">{{ hiba }}</p>
       <p v-else-if="kepekToltese" class="halvany-szoveg">Betöltés…</p>
       <p v-else-if="kepek.length === 0" class="halvany-szoveg">
-        Még nincs megjelölve egyetlen fotón sem. A Fotók lapon lehet képet feltölteni és címkézni.
+        Még nincs megjelölve egyetlen fotón sem.<template v-if="szerkesztheto"> A Fotók lapon lehet képet feltölteni és címkézni.</template>
       </p>
       <ul v-else class="panel-kepek">
         <li v-for="kep in kepek" :key="kep.id">
           <button type="button" class="kep-elonezet" :aria-label="`Fotó megnyitása: ${kep.leiras ?? kep.eredetiNev ?? ''}`" @click="emit('kepMegnyitas', kep.id)">
             <img :src="kepCim(kep.url)" :alt="kep.leiras ?? kep.eredetiNev ?? 'Fotó'" loading="lazy" />
           </button>
-          <button v-if="profilkep?.kepId !== kep.id" type="button" class="gomb kicsi" @click="profilkepnek(kep.id)">Profilkép</button>
-          <span v-else class="cimke-jelveny">Profilkép</span>
+          <span v-if="profilkep?.kepId === kep.id" class="cimke-jelveny">Profilkép</span>
+          <button v-else-if="szerkesztheto" type="button" class="gomb kicsi" @click="profilkepnek(kep.id)">Profilkép</button>
         </li>
       </ul>
-      <button v-if="profilkep" type="button" class="gomb kicsi" @click="profilkepEltavolitasa">Profilkép eltávolítása</button>
+      <button v-if="profilkep && szerkesztheto" type="button" class="gomb kicsi" @click="profilkepEltavolitasa">Profilkép eltávolítása</button>
     </section>
 
     <section v-if="egyezesek.length > 0" class="panel-szakasz">

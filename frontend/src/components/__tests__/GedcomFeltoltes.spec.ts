@@ -47,4 +47,20 @@ describe('GedcomFeltoltes', () => {
     const w = mount(GedcomFeltoltes, { props: { alapTulajdonos: 'anna' } })
     expect(w.find('button[type="submit"]').attributes('disabled')).toBeDefined()
   })
+
+  it('az eredményben a felismert kódolás és a fájl hiányosságainak kezelése', async () => {
+    fetchHelyettesites({
+      'POST /api/csaladfak': {
+        ...osszegzes,
+        karakterkeszlet: 'ANSEL',
+        figyelmeztetesek: ['1 hivatkozás nem létező személyre mutat, kihagytuk: @I404@'],
+      },
+    })
+    const w = mount(GedcomFeltoltes, { props: { alapTulajdonos: 'anna' } })
+    await fajlKivalasztasa(w, new File(['0 HEAD\n0 TRLR\n'], 'regi.ged'))
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(w.find('.eredmeny').text()).toContain('Karakterkódolás: ANSEL')
+    expect(w.find('.import-figyelmeztetesek li').text()).toBe('1 hivatkozás nem létező személyre mutat, kihagytuk: @I404@')
+  })
 })

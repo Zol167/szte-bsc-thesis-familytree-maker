@@ -276,12 +276,26 @@ select {
   font-weight: 600;
 }
 
-.fa-torles {
+.fa-muveletek {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin-left: auto;
+  margin: 0 0 0 auto;
+}
+
+.atnevezes {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.csak-olvashato {
+  padding: 0.15rem 0.65rem;
+  font-size: 0.85rem;
+  color: var(--halvany);
+  border: 1px dashed var(--keret);
+  border-radius: 999px;
 }
 
 /* keresés */
@@ -904,6 +918,140 @@ select {
 
 .eredmeny p {
   margin: 0.35rem 0;
+}
+
+.import-figyelmeztetesek {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--figyelmeztetes);
+  background: #fdf6e7;
+  border-radius: 8px;
+}
+
+.import-figyelmeztetesek ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+
+/* szerkesztő párbeszédablakok */
+.parbeszed {
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.parbeszed-fejlec p {
+  margin: 0.15rem 0 0;
+}
+
+.parbeszed h3 {
+  margin: 0.9rem 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--halvany);
+}
+
+.szemely-mezok {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 0.75rem;
+}
+
+.szemely-mezok .teljes-sor {
+  grid-column: 1 / -1;
+  margin: 0.5rem 0 0;
+}
+
+.szemely-valaszto select {
+  width: 100%;
+  margin-top: 0.4rem;
+}
+
+.valaszto-kapcsolo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-size: 0.9rem;
+}
+
+.mezo-csoport {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.9rem 0 0;
+  padding: 0.5rem 0.75rem 0.65rem;
+  font-size: 0.88rem;
+  border: 1px solid var(--keret);
+  border-radius: 8px;
+}
+
+.mezo-csoport legend {
+  padding: 0 0.25rem;
+  color: var(--halvany);
+}
+
+.tag-lista,
+.csalad-lista {
+  margin: 0 0 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-lista li,
+.csalad-lista li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+
+.csalad-lista li > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.csalad-lista {
+  margin-top: 0.5rem;
+}
+
+.tag-felvetel {
+  padding: 0.5rem 0.65rem 0.65rem;
+  background: var(--felulet-2);
+  border-radius: 8px;
+}
+
+.tag-felvetel .gombsor {
+  margin-top: 0.5rem;
+}
+
+.parbeszed-lab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  font-size: 0.88rem;
+}
+
+.parbeszed-lab .kitolto {
+  flex: 1;
+}
+
+.panel-muveletek {
+  margin-top: 0.75rem;
+}
+
+.torles-megerosites {
+  padding: 0.6rem 0.75rem;
+  font-size: 0.88rem;
+  background: #fbeceb;
+  border: 1px solid #f0c9c6;
+  border-radius: 8px;
+}
+
+.torles-megerosites p {
+  margin: 0 0 0.5rem;
 }
 
 /* fotónézegető és címkék */

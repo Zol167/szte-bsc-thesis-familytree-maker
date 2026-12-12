@@ -2,6 +2,7 @@ package hu.szte.familytree.controller;
 
 import hu.szte.familytree.dto.CimkeKeres;
 import hu.szte.familytree.dto.KepDto;
+import hu.szte.familytree.service.JogosultsagService;
 import hu.szte.familytree.service.KepService;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -28,9 +30,12 @@ import java.util.List;
 public class KepController {
 
     private final KepService kepService;
+    private final JogosultsagService jogosultsag;
 
-    public KepController(KepService kepService) {
+    // a fotók és a címkék módosítása a fa tulajdonosának joga (X-Felhasznalo fejléc)
+    public KepController(KepService kepService, JogosultsagService jogosultsag) {
         this.kepService = kepService;
+        this.jogosultsag = jogosultsag;
     }
 
     // Fotó feltöltése egy családfához: multipart/form-data, mezők: fajl, leiras (nem kötelező)
@@ -38,7 +43,9 @@ public class KepController {
     @ResponseStatus(HttpStatus.CREATED)
     public KepDto feltoltes(@PathVariable Long faId,
                             @RequestParam("fajl") MultipartFile fajl,
-                            @RequestParam(required = false) String leiras) {
+                            @RequestParam(required = false) String leiras,
+                            @RequestHeader(value = JogosultsagService.FEJLEC, required = false) String felhasznalo) {
+        jogosultsag.faSzerkesztese(faId, felhasznalo);
         return kepService.feltoltes(faId, fajl, leiras);
     }
 
@@ -64,19 +71,23 @@ public class KepController {
 
     @DeleteMapping("/kepek/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void torles(@PathVariable Long id) {
+    public void torles(@PathVariable Long id, @RequestHeader(value = JogosultsagService.FEJLEC, required = false) String felhasznalo) {
+        jogosultsag.elemSzerkesztese(id, "kép", felhasznalo);
         kepService.torles(id);
     }
 
     // Címke (keret) létrehozása vagy áthelyezése; a válasz a kép az összes címkéjével
     @PutMapping("/kepek/{kepId}/cimkek/{szemelyId}")
-    public KepDto cimkezes(@PathVariable Long kepId, @PathVariable Long szemelyId, @RequestBody CimkeKeres keres) {
+    public KepDto cimkezes(@PathVariable Long kepId, @PathVariable Long szemelyId, @RequestBody CimkeKeres keres,
+                           @RequestHeader(value = JogosultsagService.FEJLEC, required = false) String felhasznalo) {
+        jogosultsag.elemSzerkesztese(kepId, "kép", felhasznalo);
         return kepService.cimkezes(kepId, szemelyId, keres);
     }
 
     @DeleteMapping("/kepek/{kepId}/cimkek/{szemelyId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void cimkeTorles(@PathVariable Long kepId, @PathVariable Long szemelyId) {
+    public void cimkeTorles(@PathVariable Long kepId, @PathVariable Long szemelyId, @RequestHeader(value = JogosultsagService.FEJLEC, required = false) String felhasznalo) {
+        jogosultsag.elemSzerkesztese(kepId, "kép", felhasznalo);
         kepService.cimkeTorles(kepId, szemelyId);
     }
 }

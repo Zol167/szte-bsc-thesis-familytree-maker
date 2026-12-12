@@ -98,4 +98,25 @@ export interface CsaladfaOsszegzesDto {
   szemelyDb: number
   csaladDb: number
   egyezesDb: number
+  // csak az import válaszában: a felismert karakterkódolás és a fájl hiányosságainak kezelése
+  karakterkeszlet: string | null
+  figyelmeztetesek: string[]
+}
+
+// --- Szerkesztés (csak a fa tulajdonosa; a kliens az X-Felhasznalo fejlécben küldi a nevét) ---
+
+// Személy létrehozása és módosítása; az üres (null) mező módosításkor törli a korábbi értéket
+export interface SzemelyKeres {
+  vezeteknev: string | null
+  keresztnev: string | null
+  nem: 'M' | 'F' | 'U' | null
+  szuletesiDatum: string | null // GEDCOM-dátum, pl. "1842", "12 MAR 1842", "ABT 1900"
+  halalozasiDatum: string | null
+}
+
+// Család létrehozása és módosítása: a tagok teljes listája (módosításkor a régit lecseréli)
+export interface CsaladKeres {
+  szuloIdk: number[] // legfeljebb kettő
+  gyermekIdk: number[]
+  hazassagDatum: string | null
 }

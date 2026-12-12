@@ -1,9 +1,13 @@
 import type {
+  CsaladDto,
   CsaladfaGrafDto,
   CsaladfaOsszegzesDto,
+  CsaladKeres,
   EgyezesListaDto,
   KepDto,
   Keret,
+  SzemelyDto,
+  SzemelyKeres,
 } from './tipusok'
 
 // Fejlesztés közben üres: a Vite a /api kéréseket a backendhez továbbítja (vite.config.ts).
@@ -19,10 +23,26 @@ export class ApiHiba extends Error {
   }
 }
 
+// A módosító kérések a felhasználó nevét az X-Felhasznalo fejlécben viszik; a backend ez alapján csak
+// a fa tulajdonosának enged szerkesztést. Bejelentkezés nincs (a dolgozat nem foglalkozik vele), a név
+// a fejléc Felhasználó mezőjéből jön. A HTTP-fejléc csak Latin-1 karaktert vihet ("ő", "ű" nem), ezért
+// URL-kódolva küldjük, a backend dekódolja.
+export const FELHASZNALO_FEJLEC = 'X-Felhasznalo'
+let aktualisFelhasznalo = ''
+
+export function felhasznaloBeallitasa(nev: string) {
+  aktualisFelhasznalo = nev.trim()
+}
+
 async function lekeres<T>(utvonal: string, beallitasok: RequestInit = {}): Promise<T> {
+  const fejlecek = new Headers(beallitasok.headers)
+  const modosito = (beallitasok.method ?? 'GET').toUpperCase() !== 'GET'
+  if (modosito && aktualisFelhasznalo && !fejlecek.has(FELHASZNALO_FEJLEC)) {
+    fejlecek.set(FELHASZNALO_FEJLEC, encodeURIComponent(aktualisFelhasznalo))
+  }
   let valasz: Response
   try {
-    valasz = await fetch(API_CIM + utvonal, beallitasok)
+    valasz = await fetch(API_CIM + utvonal, { ...beallitasok, headers: fejlecek })
   } catch {
     throw new ApiHiba('A backend nem érhető el. Fut a Spring Boot alkalmazás (mvn spring-boot:run)?', 0)
   }
@@ -64,6 +84,44 @@ export function gedcomImport(fajl: File, nev: string, tulajdonos: string): Promi
 
 export function csaladfaTorles(id: number): Promise<void> {
   return lekeres(`/api/csaladfak/${id}`, { method: 'DELETE' })
+}
+
+// Új, üres családfa a megadott tulajdonos nevében (ő szerkesztheti)
+export function uresFa(nev: string, tulajdonos: string): Promise<CsaladfaOsszegzesDto> {
+  const beallitasok = json('POST', { nev })
+  ;(beallitasok.headers as Record<string, string>)[FELHASZNALO_FEJLEC] = encodeURIComponent(tulajdonos.trim())
+  return lekeres('/api/csaladfak', beallitasok)
+}
+
+export function faAtnevezese(id: number, nev: string): Promise<void> {
+  return lekeres(`/api/csaladfak/${id}`, json('PATCH', { nev }))
+}
+
+// --- Személyek és családok szerkesztése ---
+
+export function szemelyLetrehozasa(faId: number, adat: SzemelyKeres): Promise<SzemelyDto> {
+  return lekeres(`/api/csaladfak/${faId}/szemelyek`, json('POST', adat))
+}
+
+export function szemelyModositasa(id: number, adat: SzemelyKeres): Promise<SzemelyDto> {
+  return lekeres(`/api/szemelyek/${id}`, json('PUT', adat))
+}
+
+// A személy kapcsolatai is törlődnek; az egyedül maradó tagú családok megszűnnek
+export function szemelyTorlese(id: number): Promise<void> {
+  return lekeres(`/api/szemelyek/${id}`, { method: 'DELETE' })
+}
+
+export function csaladLetrehozasa(faId: number, adat: CsaladKeres): Promise<CsaladDto> {
+  return lekeres(`/api/csaladfak/${faId}/csaladok`, json('POST', adat))
+}
+
+export function csaladModositasa(id: number, adat: CsaladKeres): Promise<CsaladDto> {
+  return lekeres(`/api/csaladok/${id}`, json('PUT', adat))
+}
+
+export function csaladTorlese(id: number): Promise<void> {
+  return lekeres(`/api/csaladok/${id}`, { method: 'DELETE' })
 }
 
 // --- Fotók és címkék ---

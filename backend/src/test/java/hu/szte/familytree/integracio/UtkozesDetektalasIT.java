@@ -18,6 +18,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // Mary Ann Wilson és Mary Wilson (1828) szándékosan nem (a pontos egyezés korlátja).
 class UtkozesDetektalasIT extends Neo4jIntegracioTeszt {
 
+    private static final String FELHASZNALO = "X-Felhasznalo";
+
     private static final String EGYEZES_ELEK = "MATCH ()-[e:LEHETSEGES_EGYEZES]->() RETURN count(e)";
 
     @Test
@@ -115,7 +117,7 @@ class UtkozesDetektalasIT extends Neo4jIntegracioTeszt {
         importalas("dummy.ged", "Anna fája", "anna");
         long belaFa = importalas("dummy2.ged", "Béla fája", "bela");
 
-        mockMvc.perform(delete("/api/csaladfak/{id}", belaFa)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/csaladfak/{id}", belaFa).header(FELHASZNALO, "bela")).andExpect(status().isNoContent());
         assertEquals(0, darab(EGYEZES_ELEK));
         assertEquals(0, szam(lekeres("/api/egyezesek?tulajdonos=anna"), "$.egyezesek.length()"));
     }

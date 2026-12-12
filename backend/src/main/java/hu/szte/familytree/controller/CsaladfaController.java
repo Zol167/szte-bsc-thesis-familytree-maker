@@ -1,8 +1,10 @@
 package hu.szte.familytree.controller;
 
 import hu.szte.familytree.dto.CsaladfaGrafDto;
+import hu.szte.familytree.dto.CsaladfaKeres;
 import hu.szte.familytree.dto.CsaladfaOsszegzesDto;
 import hu.szte.familytree.service.CsaladfaService;
+import hu.szte.familytree.service.JogosultsagService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -10,8 +12,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -30,8 +35,25 @@ public class CsaladfaController {
 
     private final CsaladfaService csaladfaService;
 
-    public CsaladfaController(CsaladfaService csaladfaService) {
+    private final JogosultsagService jogosultsag;
+
+    public CsaladfaController(CsaladfaService csaladfaService, JogosultsagService jogosultsag) {
         this.csaladfaService = csaladfaService;
+        this.jogosultsag = jogosultsag;
+    }
+
+    // Üres családfa (JSON: {"nev": ...}); a tulajdonosa a kérést küldő felhasználó
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public CsaladfaOsszegzesDto uresFa(@RequestBody CsaladfaKeres keres, @RequestHeader(value = JogosultsagService.FEJLEC, required = false) String felhasznalo) {
+        return csaladfaService.uresFa(keres.nev(), jogosultsag.felhasznalo(felhasznalo));
+    }
+
+    @PatchMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void atnevezes(@PathVariable Long id, @RequestBody CsaladfaKeres keres, @RequestHeader(value = JogosultsagService.FEJLEC, required = false) String felhasznalo) {
+        jogosultsag.faSzerkesztese(id, felhasznalo);
+        csaladfaService.atnevezes(id, keres.nev());
     }
 
     // GEDCOM feltöltés: multipart/form-data, mezők: fajl, nev, tulajdonos.
@@ -68,7 +90,8 @@ public class CsaladfaController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void torles(@PathVariable Long id) {
+    public void torles(@PathVariable Long id, @RequestHeader(value = JogosultsagService.FEJLEC, required = false) String felhasznalo) {
+        jogosultsag.faSzerkesztese(id, felhasznalo);
         csaladfaService.torles(id);
     }
 }

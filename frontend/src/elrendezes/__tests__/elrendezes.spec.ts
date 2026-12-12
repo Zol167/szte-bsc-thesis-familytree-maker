@@ -168,6 +168,26 @@ describe('szélsőséges bemenetek', () => {
     expect(h('C').x - h('B').x).toBe(W + be.csaladTav)
   })
 
+  it('ellentmondó generációknál is elkészül, és megnevezi az érintetteket', () => {
+    const e = elrendezes({
+      szemelyek: [
+        { id: 1, keresztnev: 'Æthelwulf', gedcomId: '@I1966@' },
+        { id: 2, keresztnev: 'Osburh', gedcomId: '@I1967@' },
+        { id: 3, keresztnev: 'Æthelbald', gedcomId: '@I1969@' },
+        { id: 4, keresztnev: 'Judith', gedcomId: '@I1970@' },
+      ],
+      csaladok: [
+        { id: 10, szuloIdk: [1, 2], gyermekIdk: [3] },
+        { id: 11, szuloIdk: [4, 1], gyermekIdk: [] },
+        { id: 12, szuloIdk: [3, 4], gyermekIdk: [] },
+      ],
+    })
+    expect(e.szemelyek).toHaveLength(4)
+    expect(e.figyelmeztetesek).toHaveLength(1)
+    expect(e.figyelmeztetesek[0]).toContain('Érintettek: Æthelwulf (@I1966@), Æthelbald (@I1969@), Judith (@I1970@).')
+    expect(e.figyelmeztetesek[0]).toContain('mostohaszülője házastársa')
+  })
+
   it('üres családfa', () => {
     const e = elrendezes({ szemelyek: [], csaladok: [] })
     expect(e).toMatchObject({ szemelyek: [], vonalak: [], szelesseg: 0, magassag: 0, generaciokSzama: 0 })

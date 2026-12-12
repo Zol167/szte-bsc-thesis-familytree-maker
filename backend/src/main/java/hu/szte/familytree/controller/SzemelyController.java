@@ -4,6 +4,7 @@ import hu.szte.familytree.dto.KepDto;
 import hu.szte.familytree.dto.ProfilkepKeres;
 import hu.szte.familytree.dto.SzemelyDto;
 import hu.szte.familytree.repository.SzemelyRepository;
+import hu.szte.familytree.service.JogosultsagService;
 import hu.szte.familytree.service.KepService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -27,9 +29,12 @@ public class SzemelyController {
     private final SzemelyRepository szemelyRepository;
     private final KepService kepService;
 
-    public SzemelyController(SzemelyRepository szemelyRepository, KepService kepService) {
+    private final JogosultsagService jogosultsag;
+
+    public SzemelyController(SzemelyRepository szemelyRepository, KepService kepService, JogosultsagService jogosultsag) {
         this.szemelyRepository = szemelyRepository;
         this.kepService = kepService;
+        this.jogosultsag = jogosultsag;
     }
 
     @GetMapping("/search")
@@ -56,13 +61,15 @@ public class SzemelyController {
     // Profilkép: a személy egyik címkéje az adott fotón (a frontend a keretet vágja ki)
     @PutMapping("/{id}/profilkep")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void profilkep(@PathVariable Long id, @RequestBody ProfilkepKeres keres) {
+    public void profilkep(@PathVariable Long id, @RequestBody ProfilkepKeres keres, @RequestHeader(value = JogosultsagService.FEJLEC, required = false) String felhasznalo) {
+        jogosultsag.elemSzerkesztese(id, "személy", felhasznalo);
         kepService.profilkepBeallitas(id, keres.kepId());
     }
 
     @DeleteMapping("/{id}/profilkep")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void profilkepTorles(@PathVariable Long id) {
+    public void profilkepTorles(@PathVariable Long id, @RequestHeader(value = JogosultsagService.FEJLEC, required = false) String felhasznalo) {
+        jogosultsag.elemSzerkesztese(id, "személy", felhasznalo);
         kepService.profilkepTorles(id);
     }
 }

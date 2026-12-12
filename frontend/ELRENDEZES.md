@@ -6,13 +6,13 @@ X, Y koordinátáját és a rokoni vonalakat. Külső elrendező modult nem hasz
 
 ## Bemenet és kimenet
 
-- **Bemenet:** személyek (`id`, születési év, nem) és családok (`szuloIdk`, `gyermekIdk`). A család a GEDCOM `FAM` rekordja, így a gráf páros: személy – család – személy.
+- **Bemenet:** személyek (`id`, születési év, nem; a figyelmeztetések szövegéhez opcionálisan név és GEDCOM-azonosító) és családok (`szuloIdk`, `gyermekIdk`). A család a GEDCOM `FAM` rekordja, így a gráf páros: személy – család – személy.
 - **Kimenet:**
   - minden személyhez a kártya bal felső sarka és a generációja
   - minden családhoz két SVG útvonal (házastársi összekötő, leszármazási „fésű”)
   - a rajz mérete
   - a megmaradt keresztezések száma
-  - figyelmeztetések (pl. körkörös adat)
+  - figyelmeztetések (pl. ellentmondó generációk, az érintettek nevével)
 
 ## A lépések
 
@@ -23,15 +23,32 @@ X, Y koordinátáját és a rokoni vonalakat. Külső elrendező modult nem hasz
 
 ### 1. Generációk (`generaciok.ts`)
 
-A generáció a sor, amelybe a személy kerül (0 = legfelső).
+A generáció a sor, amelybe a személy kerül (0 = legfelső). Feltételek:
+- egy család két szülője (a házastársak) azonos generációban van,
+- minden gyermek legalább eggyel a szülei alatt van,
+- szülő nélküli családban a testvérek egy generációba kerülnek.
 
-1. **Leghosszabb út relaxációval** (Bellman–Ford-szerűen). Feltételek:
-   - egy család két szülője (a házastársak) azonos generációban van,
-   - minden gyermek legalább eggyel a szülei alatt van,
-   - szülő nélküli családban a testvérek egy generációba kerülnek.
+A házastársi egyenlőség 0 súlyú (kétirányú), a leszármazás 1 súlyú él a feltételgráfban. A feltételek
+pontosan akkor teljesíthetők, ha ebben nincs pozitív kör.
 
-   Az értékek csak nőnek. A házastársi egyenlőség 0 súlyú, a leszármazás 1 súlyú él a
-   feltételgráfban, így körmentes adatnál legfeljebb *n* körben beáll a fixpont. Ha nem áll be, pozitív kör van: az adat **körkörös** (valaki a saját őse). Ilyenkor az algoritmus nem akad el, hanem figyelmeztet.
+0. **Ellentmondások felderítése** (7. sprint). Pozitív kört nem csak az „önmaga őse” adathiba okozhat:
+   ha valaki a mostohaszülője házastársa lett, a mostohaszülő és a mostohagyermek a házastársi
+   láncon át egy sorba kerülne, holott az egyik a másik szülője. Valós példa a royal92.ged mintafájlban:
+   Judith előbb Æthelwulf király, majd a fia, Æthelbald felesége volt.
+   - A házastársi (és a szülő nélküli testvéri) kapcsolattal összekötött személyek egy csoportba
+     kerülnek (unió–keresés). Ha egy szülő és a gyermeke egy csoportba esik, ez a szülő–gyermek feltétel
+     nem teljesíthető.
+   - A csoportok között a leszármazási éleknek körmentes gráfot kell alkotniuk; a mélységi bejárás
+     visszaélei a valódi köröket (valaki a saját őse) szakítják meg.
+   - Ezeket a szülő–gyermek feltételeket a sorok kiosztása kihagyja, és a figyelmeztetés megnevezi az
+     első ellentmondás érintettjeit (pl. „Ethelwulf (@I1966@), Ethelbald (@I1969@), Judith (@I1970@)”).
+     Az ellentmondó kapcsolatnál a gyermek nem a szülője alatti sorba kerül; a fa többi része helyes.
+   - Korábban ilyenkor a relaxáció a biztonsági korlátig (*n* körön át) futott: a royal92.ged 2939 fős
+     ágán ez 1,4 másodperc volt, és mivel közben a sorok torzultak, sok gyermek a szülője mellé vagy
+     fölé került (63 sor a szükséges 83 helyett, 4409 keresztezés a mostani 2160 helyett).
+1. **Leghosszabb út relaxációval** (Bellman–Ford-szerűen). Az értékek csak nőnek, így az ellentmondások
+   kiszűrése után legfeljebb *n* körben beáll a fixpont (a gyakorlatban a generációk számával arányos
+   kör alatt). A korlát csak biztonsági háló.
 2. **Gyökerek leengedése.** Akinek a szülei nincsenek a fában (pl. egy beházasodott házastárs
    szülei), az 1. lépés után a legfelső sorban állna. Helyette közvetlenül a legfelső gyermeke fölé kerül.
    - A mozgatás házastársi csoportonként történik, és csak lefelé, a gyermekekig, így egyik
@@ -67,6 +84,15 @@ oldják meg a Sugiyama-féle rétegezett gráfrajzolás mintájára.
    - A csere csak a két egység saját éleinek egymáshoz viszonyított keresztezéseit változtatja meg,
      ezért a nyereség csak az ő éleikből számolható.
    - Csak javító csere történik, így az eljárás véges.
+   - Gyorsítások (7. sprint, CPU-profil alapján: a royal92.ged-en ez volt a futásidő kétharmada).
+     Az eredmény bájtra azonos, ezt a három valós fájl teljes kimenetének összevetése ellenőrizte.
+     - Egy sor egységeinek élvégei a szomszédos sorokban vannak, így a soron belüli cserék nem
+       változtatják őket: soronként egyszer számolódnak, és az egységekkel együtt cserélődnek.
+     - Az egységek állandó kapcsolatai (szülőcsaládok, gyermekek) elrendezésenként egyszer
+       számolódnak.
+     - Csere után csak a két egység tagjainak pozíciója frissül.
+     - A következő körben csak azokat a sorokat kell újra vizsgálni, amelyek vagy amelyek szomszédja
+       változott.
 5. **Keresztezések számlálása:** két szomszédos generáció között egy él a család „horgonya” (a
    szülők átlagos pozíciója) és egy gyermek. Két él akkor keresztezi egymást, ha a végeik sorrendje
    ellentétes, ami inverziószámlálás: összefésülő rendezéssel O(E log E).
@@ -142,7 +168,8 @@ mellett futó vonalak szemmel is követhetők.
 | Generációütközés (pl. nagybácsi–unokahúg) | A házastársi egyenlőség és a „gyermek a szülő alatt” feltétel együtt teljesül, legfeljebb hosszabb vonallal. |
 | Örökbefogadás (két szülőcsalád) | A gyermek a két horgony közé kerül, mindkét családtól vezet hozzá vonal. |
 | Beházasodott fél ismert szülei | A gyökerek leengedése miatt közvetlenül a házastárs fölé kerülnek. |
-| Körkörös (hibás) adat | Az algoritmus megáll, és figyelmeztet. |
+| Körkörös (hibás) adat: valaki a saját őse | Az ellentmondó szülő–gyermek feltétel kimarad a sorok kiosztásából; a figyelmeztetés megnevezi az érintetteket. |
+| Házasság a mostohaszülő házastársával (royal92: Judith, Æthelwulf és Æthelbald) | Ugyanígy: a feltételek egyszerre nem teljesíthetők, az ütköző szülő–gyermek feltétel kimarad, a fa többi része helyes. |
 
 ## Helyesség
 
@@ -161,18 +188,39 @@ alatt van, a testvérek születési sorrendben állnak, a keresztezések száma 
 
 ## Mérések
 
-Node 24, fejlesztői gép, egyszeri futás. A szintetikus fák álvéletlen, de érvényes családfák
-(`szintetikusFa`).
+Node 24, fejlesztői gép. A szintetikus fák álvéletlen, de érvényes családfák (`szintetikusFa`; a
+3002 fős a 3-as maggal). Az idő medián (a Kovács családnál 21, a többinél 7 futásból); a 7. sprint
+gyorsítása a keresztezések számát nem változtatta.
 
-| Bemenet | Személyek | Keresztezés szomszédos csere nélkül | Keresztezés a végleges algoritmussal | Idő |
-|---|---|---|---|---|
-| Kovács család (`demo-adatok/kovacs-csalad.ged`) | 39 | 7 | 5 | 3 ms (medián, 20 futás) |
-| Szintetikus fa | 300 | 60 | 31 | 40 ms |
-| Szintetikus fa | 1500 | 2305 | 1478 | 196 ms |
-| Szintetikus fa | 3002 | 2232 | 1797 | 334 ms |
+| Bemenet | Személyek | Keresztezés szomszédos csere nélkül | Keresztezés a végleges algoritmussal | Idő (6. sprint) | Idő (7. sprint) |
+|---|---|---|---|---|---|
+| Kovács család (`demo-adatok/kovacs-csalad.ged`) | 39 | 7 | 5 | 3 ms | 5 ms |
+| Szintetikus fa | 300 | 60 | 31 | 40 ms | 23 ms |
+| Szintetikus fa | 1500 | 2305 | 1478 | 196 ms | 147 ms |
+| Szintetikus fa | 3002 | 2232 | 1797 | 334 ms | 280 ms |
+
+### Valós GEDCOM fájlok (7. sprint)
+
+Nyilvános mintafájlok a backend importja és `/graf` végpontja után (a fájlok nem részei a repónak).
+Az elrendezés ideje medián 7 futásból; a színezés egyszeri futás.
+
+| Fájl | Személyek | Családok | Sorok | Keresztezés (előtte → utána) | Elrendezés (előtte → utána) | Színezés |
+|---|---|---|---|---|---|---|
+| shakespeare.ged | 31 | 11 | 5 | 0 → 0 | 2 → 3 ms | 1 ms |
+| pres.ged (amerikai elnökök) | 2145 | 1042 | 34 | 89 → 89 | 297 → 206 ms | 95 ms |
+| royal92.ged (európai uralkodóházak) | 3010 | 1422 | 63 → 83 | 4409 → 2160 | 1907 → 422 ms | 188 ms |
+
+A royal92.ged-en két dolog változott: az ellentmondás előzetes felderítése (a generációk kiosztása
+1427 → 114 ms, és a sorok száma a helyes 83 lett: a fájl a legendás Sceaf-tól indul, a leghosszabb
+tisztán leszármazási lánca 80 generáció), és a szomszédos csere gyorsítása.
 
 ## Korlátok, továbbfejlesztés
 
+- **Ellentmondó generációk:** a figyelmeztetés komponensenként csak az első ellentmondás
+  érintettjeit nevezi meg; a kihagyandó szülő–gyermek feltételek kiválasztása (mélységi bejárás
+  visszaélei) nem feltétlenül a legkevesebb kihagyott feltételt adja.
+- **Nagy fák:** az elrendezés a böngésző fő szálán fut; egy 3000 fős fánál ez kb. fél másodperc
+  minden betöltéskor és szerkesztés után. Egy Web Worker ezt a felület akadása nélkül végezhetné.
 - **Hosszú élek:** a több generációt átívelő éleket (generációütközésnél) nem bontjuk fel köztes
   „ál-csúcsokra”, így ritkán egy vonal áthaladhat egy közbülső sor kártyáján.
 - **A keresztezés-csökkentés heurisztika:** a megtalált sorrend nem feltétlenül optimális.

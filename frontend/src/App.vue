@@ -6,18 +6,25 @@ import {
   csaladfaTorles,
   egyezesek,
   egyezesOlvasott,
+  faAtnevezese,
+  felhasznaloBeallitasa,
   mindOlvasott,
 } from './api/kliens'
-import type { CsaladfaGrafDto, CsaladfaOsszegzesDto, EgyezesListaDto } from './api/tipusok'
+import type { CsaladfaGrafDto, CsaladfaOsszegzesDto, EgyezesListaDto, SzemelyDto } from './api/tipusok'
 import CsaladfaNezet from './components/CsaladfaNezet.vue'
+import CsaladUrlap from './components/CsaladUrlap.vue'
 import ErtesitesekMenu from './components/ErtesitesekMenu.vue'
 import GedcomFeltoltes from './components/GedcomFeltoltes.vue'
+import KapcsolatParbeszed from './components/KapcsolatParbeszed.vue'
 import KepekNezet from './components/KepekNezet.vue'
 import SzemelyKereso from './components/SzemelyKereso.vue'
 import SzemelyPanel from './components/SzemelyPanel.vue'
+import SzemelyUrlap from './components/SzemelyUrlap.vue'
 import type { Kiemeles, KiemelesMod } from './components/tipusok'
+import UjFaParbeszed from './components/UjFaParbeszed.vue'
 import { csaladSzinezes, elrendezes } from './elrendezes'
 import { gedcomSorrend } from './utils/formazas'
+import type { KapcsolatTipus } from './utils/kapcsolatMuveletek'
 import { leszarmazottak, osok, osszekotoCsaladok } from './utils/rokonsag'
 
 type Lap = 'fa' | 'fotok'
@@ -40,6 +47,14 @@ const torlesMegerosites = ref(false)
 const felhasznalo = ref(betoltottFelhasznalo())
 const egyezesLista = ref<EgyezesListaDto | null>(null)
 let fuggoKijeloles: number | null = null // másik fára váltáskor a betöltés után kiválasztandó személy
+felhasznaloBeallitasa(felhasznalo.value)
+
+// szerkesztés (csak a saját fán): a nyitott párbeszédablakok és a fa átnevezése
+const szemelyUrlap = ref<{ szemely: SzemelyDto | null } | null>(null) // szemely === null: új személy
+const kapcsolatTipus = ref<KapcsolatTipus | null>(null) // a kiválasztott személy új rokona
+const szerkesztettCsaladId = ref<number | null>(null)
+const ujFaNyitva = ref(false)
+const atnevezes = ref<string | null>(null) // a fa új neve szerkesztés közben
 
 // --- származtatott adatok ---
 
@@ -76,6 +91,12 @@ const panelEgyezesek = computed(
 )
 
 const felhasznalok = computed(() => [...new Set([felhasznalo.value, ...fak.value.map((f) => f.tulajdonos)])].filter(Boolean))
+
+// A saját fa szerkeszthető, a többi csak olvasható. A backend is ellenőrzi (X-Felhasznalo fejléc).
+const szerkesztheto = computed(
+  () => !!graf.value && felhasznalo.value.trim() !== '' && graf.value.tulajdonos === felhasznalo.value.trim(),
+)
+const szerkesztettCsalad = computed(() => graf.value?.csaladok.find((cs) => cs.id === szerkesztettCsaladId.value) ?? null)
 
 // --- betöltés ---
 
@@ -117,11 +138,19 @@ async function egyezesekFrissitese() {
   }
 }
 
+function szerkesztesBezarasa() {
+  szemelyUrlap.value = null
+  kapcsolatTipus.value = null
+  szerkesztettCsaladId.value = null
+  atnevezes.value = null
+  torlesMegerosites.value = false
+}
+
 watch(valasztottId, async (id) => {
   graf.value = null
   kivalasztottId.value = null
   kiemelesMod.value = null
-  torlesMegerosites.value = false
+  szerkesztesBezarasa()
   if (id == null) return
   await grafBetoltese(id)
   const betoltott = graf.value as CsaladfaGrafDto | null // a fenti null-ra állítás után a TS szűkítése elavult
@@ -132,7 +161,13 @@ watch(valasztottId, async (id) => {
   fuggoKijeloles = null
 })
 
+// másik felhasználóra váltva a megkezdett szerkesztés megszakad
+watch(szerkesztheto, (lehet) => {
+  if (!lehet) szerkesztesBezarasa()
+})
+
 watch(felhasznalo, (nev) => {
+  felhasznaloBeallitasa(nev)
   try {
     localStorage.setItem(FELHASZNALO_KULCS, nev)
   } catch {
@@ -237,6 +272,58 @@ async function importalva(osszegzes: CsaladfaOsszegzesDto) {
   egyezesekFrissitese()
 }
 
+// Szerkesztés után: a fa (a kiválasztás és a nézet megmarad), a listában a létszám, és az egyezések
+async function szerkesztesUtan() {
+  await grafFrissitese()
+  fakBetoltese().catch(() => undefined)
+  egyezesekFrissitese()
+}
+
+async function szemelyMentve(szemely: SzemelyDto) {
+  const uj = szemelyUrlap.value?.szemely == null
+  szemelyUrlap.value = null
+  await szerkesztesUtan()
+  if (uj) {
+    szemelyKivalasztas(szemely.id)
+    kozepre(szemely.id)
+  }
+}
+
+async function kapcsolatMentve() {
+  kapcsolatTipus.value = null
+  await szerkesztesUtan()
+}
+
+async function csaladValtozott() {
+  szerkesztettCsaladId.value = null
+  await szerkesztesUtan()
+}
+
+async function szemelyTorolve() {
+  szemelyKivalasztas(null)
+  await szerkesztesUtan()
+}
+
+async function ujFaLetrehozva(osszegzes: CsaladfaOsszegzesDto) {
+  ujFaNyitva.value = false
+  felhasznalo.value = osszegzes.tulajdonos // a fát csak a tulajdonosa szerkesztheti
+  lap.value = 'fa'
+  await fakBetoltese()
+  valasztottId.value = osszegzes.id
+}
+
+async function atnevezesMentese() {
+  const nev = atnevezes.value?.trim()
+  if (!nev || valasztottId.value === null) return
+  try {
+    await faAtnevezese(valasztottId.value, nev)
+    atnevezes.value = null
+    await Promise.all([fakBetoltese(), grafFrissitese()])
+  } catch (e) {
+    hiba.value = (e as Error).message
+  }
+}
+
 async function faTorlese() {
   if (valasztottId.value === null) return
   try {
@@ -272,6 +359,7 @@ async function faTorlese() {
       </nav>
       <div class="fejlec-jobb">
         <SzemelyKereso v-if="graf && lap === 'fa'" :szemelyek="graf.szemelyek" @valaszt="keresesiTalalat" />
+        <button type="button" class="gomb" @click="ujFaNyitva = true">Új fa</button>
         <button type="button" class="gomb" @click="gedcomNyitva = true">GEDCOM importálása</button>
         <label class="felhasznalo">
           <span>Felhasználó</span>
@@ -302,16 +390,30 @@ async function faTorlese() {
         <input v-model="szinesVonalak" type="checkbox" />
         <span>Színes családi vonalak</span>
       </label>
-      <div class="fa-torles">
-        <button v-if="!torlesMegerosites" type="button" class="gomb kicsi veszelyes" @click="torlesMegerosites = true">
-          Fa törlése
-        </button>
-        <template v-else>
+      <div v-if="szerkesztheto" class="fa-muveletek">
+        <template v-if="torlesMegerosites">
           <span>Biztosan törlöd a(z) „{{ graf.nev }}” fát a fotóival együtt?</span>
           <button type="button" class="gomb kicsi veszelyes" @click="faTorlese">Igen, törlöm</button>
           <button type="button" class="gomb kicsi" @click="torlesMegerosites = false">Mégse</button>
         </template>
+        <form v-else-if="atnevezes !== null" class="atnevezes" @submit.prevent="atnevezesMentese">
+          <input v-model="atnevezes" type="text" maxlength="200" aria-label="A fa új neve" />
+          <button type="submit" class="gomb kicsi elsodleges" :disabled="!atnevezes.trim()">Mentés</button>
+          <button type="button" class="gomb kicsi" @click="atnevezes = null">Mégse</button>
+        </form>
+        <template v-else>
+          <button type="button" class="gomb kicsi elsodleges" @click="szemelyUrlap = { szemely: null }">Új személy</button>
+          <button type="button" class="gomb kicsi" @click="atnevezes = graf.nev">Átnevezés</button>
+          <button type="button" class="gomb kicsi veszelyes" @click="torlesMegerosites = true">Fa törlése</button>
+        </template>
       </div>
+      <p
+        v-else
+        class="csak-olvashato fa-muveletek"
+        title="Szerkeszteni csak a fa tulajdonosa tud: a Felhasználó mezőben az ő nevével lehet a fát módosítani."
+      >
+        Csak olvasható: {{ graf.tulajdonos }} fája
+      </p>
     </div>
   </header>
 
@@ -320,13 +422,23 @@ async function faTorlese() {
     <p v-else-if="betoltes" class="uzenet">Betöltés…</p>
     <div v-else-if="fak.length === 0 && !graf" class="ures-allapot nagy">
       <p>Még nincs családfa.</p>
-      <button type="button" class="gomb elsodleges" @click="gedcomNyitva = true">GEDCOM fájl importálása</button>
+      <div class="gombsor">
+        <button type="button" class="gomb elsodleges" @click="ujFaNyitva = true">Új, üres családfa</button>
+        <button type="button" class="gomb" @click="gedcomNyitva = true">GEDCOM fájl importálása</button>
+      </div>
     </div>
     <template v-else-if="graf && eredmeny">
       <ul v-if="eredmeny.elrendezes.figyelmeztetesek.length > 0" class="uzenet figyelmeztetes">
         <li v-for="(f, i) in eredmeny.elrendezes.figyelmeztetesek" :key="i">{{ f }}</li>
       </ul>
-      <div v-if="lap === 'fa'" class="fa-terulet">
+      <div v-if="lap === 'fa' && graf.szemelyek.length === 0" class="ures-allapot nagy">
+        <p>A(z) „{{ graf.nev }}” családfa még üres.</p>
+        <button v-if="szerkesztheto" type="button" class="gomb elsodleges" @click="szemelyUrlap = { szemely: null }">
+          Az első személy felvétele
+        </button>
+        <p v-else class="halvany-szoveg">Csak a tulajdonosa ({{ graf.tulajdonos }}) bővítheti.</p>
+      </div>
+      <div v-else-if="lap === 'fa'" class="fa-terulet">
         <CsaladfaNezet
           :graf="graf"
           :elrendezes="eredmeny.elrendezes"
@@ -343,18 +455,24 @@ async function faTorlese() {
           :profilkep="kivalasztottProfilkep"
           :egyezesek="panelEgyezesek"
           :kiemeles-mod="kiemelesMod"
+          :szerkesztheto="szerkesztheto"
           @bezar="szemelyKivalasztas(null)"
           @kivalaszt="rokonMegnyitasa"
           @kiemeles="kiemelesMod = $event"
           @kep-megnyitas="fotoMegnyitasa"
           @profilkep-valtozott="grafFrissitese"
           @fa-megnyitas="szemelyMegnyitas"
+          @szerkesztes="szemelyUrlap = { szemely: kivalasztottSzemely }"
+          @torolve="szemelyTorolve"
+          @kapcsolat-hozzaadas="kapcsolatTipus = $event"
+          @csalad-szerkesztes="szerkesztettCsaladId = $event"
         />
       </div>
       <KepekNezet
         v-else
         :graf="graf"
         :nyitando-kep-id="nyitandoKepId"
+        :szerkesztheto="szerkesztheto"
         @graf-valtozott="grafFrissitese"
         @szemely-megnyitas="(id) => szemelyMegnyitas(graf!.id, id)"
         @kep-bezarva="nyitandoKepId = null"
@@ -368,4 +486,35 @@ async function faTorlese() {
     @bezar="gedcomNyitva = false"
     @importalva="importalva"
   />
+  <UjFaParbeszed
+    v-if="ujFaNyitva"
+    :alap-tulajdonos="felhasznalo"
+    @bezar="ujFaNyitva = false"
+    @letrehozva="ujFaLetrehozva"
+  />
+  <template v-if="graf && szerkesztheto">
+    <SzemelyUrlap
+      v-if="szemelyUrlap"
+      :fa-id="graf.id"
+      :szemely="szemelyUrlap.szemely"
+      @bezar="szemelyUrlap = null"
+      @mentve="szemelyMentve"
+    />
+    <KapcsolatParbeszed
+      v-if="kapcsolatTipus && kivalasztottSzemely"
+      :tipus="kapcsolatTipus"
+      :szemely="kivalasztottSzemely"
+      :graf="graf"
+      @bezar="kapcsolatTipus = null"
+      @mentve="kapcsolatMentve"
+    />
+    <CsaladUrlap
+      v-if="szerkesztettCsalad"
+      :csalad="szerkesztettCsalad"
+      :graf="graf"
+      @bezar="szerkesztettCsaladId = null"
+      @mentve="csaladValtozott"
+      @torolve="csaladValtozott"
+    />
+  </template>
 </template>

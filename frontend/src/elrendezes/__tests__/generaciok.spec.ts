@@ -11,6 +11,7 @@ function generaciok(fa: TesztFa) {
     gen: (nev: string) => eredmeny.generacio.get(fa.id(nev)),
     osszes: [...eredmeny.generacio.values()],
     korkoros: eredmeny.korkoros,
+    utkozes: eredmeny.utkozes,
   }
 }
 
@@ -72,7 +73,35 @@ describe('generációk kiosztása', () => {
   })
 
   it('felismeri a körkörös adatot (valaki a saját őse) és nem akad el', () => {
-    const { korkoros } = generaciok(new TesztFa().sz('A').sz('B').cs(['A'], ['B']).cs(['B'], ['A']))
+    const fa = new TesztFa().sz('A').sz('B').cs(['A'], ['B']).cs(['B'], ['A'])
+    const { korkoros, utkozes } = generaciok(fa)
     expect(korkoros).toBe(true)
+    expect(utkozes).toEqual([fa.id('A'), fa.id('B')])
+  })
+
+  it('a mostohaszülő házastársával kötött házasság sem rendezhető sorokba (royal92: Judith)', () => {
+    // Æthelwulf ∞ Osburh → Æthelbald; Judith előbb Æthelwulf, majd Æthelbald felesége
+    const fa = new TesztFa()
+      .sz('Aethelwulf').sz('Osburh').sz('Aethelbald').sz('Judith')
+      .cs(['Aethelwulf', 'Osburh'], ['Aethelbald'])
+      .cs(['Judith', 'Aethelwulf'])
+      .cs(['Aethelbald', 'Judith'])
+    const { korkoros, utkozes } = generaciok(fa)
+    expect(korkoros).toBe(true)
+    // a szülő, a gyermek, és a házastársi lánc, amely egy sorba kényszerítené őket
+    expect(utkozes).toEqual(['Aethelwulf', 'Aethelbald', 'Judith'].map((n) => fa.id(n)))
+  })
+
+  it('két házaspáron átfutó ellentmondás: A ∞ B, B gyermeke X, X ∞ Y, Y gyermeke A', () => {
+    const fa = new TesztFa().sz('A').sz('B').sz('X').sz('Y').cs(['A', 'B']).cs(['B'], ['X']).cs(['X', 'Y']).cs(['Y'], ['A'])
+    const { korkoros, utkozes } = generaciok(fa)
+    expect(korkoros).toBe(true)
+    expect(new Set(utkozes)).toEqual(new Set(['A', 'B', 'X', 'Y'].map((n) => fa.id(n))))
+  })
+
+  it('rendezhető adatnál nincs érintett', () => {
+    const { korkoros, utkozes } = generaciok(new TesztFa().sz('A').sz('B').sz('C').cs(['A', 'B'], ['C']))
+    expect(korkoros).toBe(false)
+    expect(utkozes).toEqual([])
   })
 })

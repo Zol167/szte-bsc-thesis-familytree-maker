@@ -99,6 +99,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', billentyu))
             {{ eredmeny.egyezesDb }} lehetséges egyezést találtunk más felhasználók fáival – lásd az értesítéseket.
           </p>
           <p v-else class="halvany-szoveg">Más felhasználók fáival nem találtunk egyezést.</p>
+          <p v-if="eredmeny.karakterkeszlet" class="halvany-szoveg">Karakterkódolás: {{ eredmeny.karakterkeszlet }}</p>
+          <div v-if="eredmeny.figyelmeztetesek?.length" class="import-figyelmeztetesek">
+            <p>A fájl hiányos vagy ellentmondásos részeit így kezeltük:</p>
+            <ul>
+              <li v-for="(f, i) in eredmeny.figyelmeztetesek" :key="i">{{ f }}</li>
+            </ul>
+          </div>
         </div>
         <div class="gombsor jobbra">
           <button type="button" class="gomb" @click="emit('bezar')">Bezárás</button>

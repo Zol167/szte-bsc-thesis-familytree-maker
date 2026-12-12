@@ -5,8 +5,9 @@ import { fetchHelyettesites, KEP, mutato, SZEMELYEK } from './tesztAdatok'
 
 afterEach(() => vi.unstubAllGlobals())
 
-function nezo() {
-  return mount(KepNezo, { props: { kep: KEP, szemelyek: SZEMELYEK } })
+// alapból a fa tulajdonosa nézi (szerkeszthető); a csak olvasható nézetnek külön teszt van
+function nezo(szerkesztheto = true) {
+  return mount(KepNezo, { props: { kep: KEP, szemelyek: SZEMELYEK, szerkesztheto } })
 }
 
 // jsdom nem számol elrendezést: a kép méretét és helyét megadjuk
@@ -86,5 +87,15 @@ describe('KepNezo', () => {
     await w.find('.kep-nezo-lab .gomb.veszelyes').trigger('click')
     await flushPromises()
     expect(w.emitted('torolve')).toEqual([[7]])
+  })
+
+  it('más felhasználó fáján csak nézni lehet: nincs címkézés és törlés', async () => {
+    const w = nezo(false)
+    expect(w.findAll('.cimke-keret')).toHaveLength(2)
+    expect(w.text()).not.toContain('Új címke')
+    expect(w.find('.kep-nezo-lab').exists()).toBe(false)
+    await w.find('.cimke-lista .rokon').trigger('click')
+    const gombok = w.findAll('.cimke-muveletek .gomb').map((g) => g.text())
+    expect(gombok).toEqual(['Megnyitás a fán'])
   })
 })

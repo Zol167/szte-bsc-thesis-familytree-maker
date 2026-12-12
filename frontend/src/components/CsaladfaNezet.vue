@@ -110,7 +110,10 @@ function lenyomas(e: PointerEvent) {
 
 function mozgas(e: PointerEvent) {
   if (!huzas) {
-    folotte.value = folottiElem(e.target)
+    // csak az elem váltásakor: minden egérmozgásra egy új objektum a kiemelést és a teljes rajzot
+    // újraszámoltatná (egy 3000 fős fán ez akadozó egérmozgást okozott)
+    const uj = folottiElem(e.target)
+    if (uj?.tipus !== folotte.value?.tipus || uj?.id !== folotte.value?.id) folotte.value = uj
     return
   }
   const dx = e.clientX - huzas.kezdX
@@ -206,7 +209,6 @@ defineExpose({ illeszt, nagyit, szemelyKozepre, nezet })
   <div
     ref="tarolo"
     class="csaladfa-nezet"
-    
     tabindex="0"
     aria-label="Családfa. Görgővel vagy a plusz és mínusz billentyűvel nagyítható, húzással vagy a nyilakkal mozgatható."
     @wheel.prevent="gorgetes"

@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.InputStream;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class CsaladfaService {
@@ -38,9 +39,38 @@ public class CsaladfaService {
     // Import és ütközés-detektálás egy tranzakcióban: vagy mindkettő megtörténik, vagy egyik sem
     @Transactional("transactionManager")
     public CsaladfaOsszegzesDto importalas(InputStream gedcom, String nev, String tulajdonos) {
-        Csaladfa fa = grafEpitoService.importalas(gedcom, nev, tulajdonos);
-        long egyezesDb = utkozesDetektalo.keresesFaban(fa.getId());
-        return CsaladfaOsszegzesDto.bol(fa, egyezesDb);
+        GrafEpitoService.ImportEredmeny eredmeny = grafEpitoService.importalas(gedcom, nev, tulajdonos);
+        long egyezesDb = utkozesDetektalo.keresesFaban(eredmeny.fa().getId());
+        return CsaladfaOsszegzesDto.bol(eredmeny.fa(), egyezesDb, eredmeny.karakterkeszlet(), eredmeny.figyelmeztetesek());
+    }
+
+    // Üres fa (GEDCOM nélkül, a felületen kézzel építhető)
+    public CsaladfaOsszegzesDto uresFa(String nev, String tulajdonos) {
+        Csaladfa fa = new Csaladfa(nevEllenorzese(nev), tulajdonos);
+        fa.setId(neo4jClient.query("""
+                        CREATE (f:Csaladfa {nev: $nev, tulajdonos: $tulajdonos, importIdo: $importIdo})
+                        RETURN id(f)""")
+                .bindAll(Map.of("nev", fa.getNev(), "tulajdonos", tulajdonos, "importIdo", fa.getImportIdo()))
+                .fetchAs(Long.class)
+                .one()
+                .orElseThrow());
+        return CsaladfaOsszegzesDto.bol(fa, 0);
+    }
+
+    public void atnevezes(Long id, String nev) {
+        neo4jClient.query("MATCH (f:Csaladfa) WHERE id(f) = $id SET f.nev = $nev")
+                .bindAll(Map.of("id", id, "nev", nevEllenorzese(nev)))
+                .run();
+    }
+
+    private static String nevEllenorzese(String nev) {
+        if (nev == null || nev.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A családfa neve nem lehet üres");
+        }
+        if (nev.strip().length() > 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A családfa neve legfeljebb 200 karakter lehet");
+        }
+        return nev.strip();
     }
 
     // Saját Cypher a listázáshoz, hogy ne kelljen minden fát a teljes tartalmával betölteni
@@ -60,7 +90,9 @@ public class CsaladfaService {
                         sor.get("importIdo").asLocalDateTime(null),
                         sor.get("szemelyDb").asLong(),
                         sor.get("csaladDb").asLong(),
-                        sor.get("egyezesDb").asLong()))
+                        sor.get("egyezesDb").asLong(),
+                        null,
+                        List.of()))
                 .all());
     }
 

@@ -48,6 +48,30 @@ public class UtkozesDetektaloService {
                 .orElse(0L);
     }
 
+    // Egy személy egyezéseinek frissítése kézi szerkesztés után: a már nem érvényes egyezések (a név vagy a
+    // születési év megváltozott) törlődnek, az újak létrejönnek; a megmaradók olvasottsága megmarad
+    public long szemelyEllenorzese(Long szemelyId) {
+        neo4jClient.query("""
+                        MATCH (sz:Szemely)-[e:LEHETSEGES_EGYEZES]-(m:Szemely)
+                        WHERE id(sz) = $id
+                          AND (sz.egyezesKulcs IS NULL OR m.egyezesKulcs IS NULL OR sz.egyezesKulcs <> m.egyezesKulcs)
+                        DELETE e""")
+                .bind(szemelyId).to("id")
+                .run();
+        return neo4jClient.query("""
+                        MATCH (sajatFa:Csaladfa)-[:TARTALMAZ]->(a:Szemely)
+                        WHERE id(a) = $id AND a.egyezesKulcs IS NOT NULL
+                        MATCH (masFa:Csaladfa)-[:TARTALMAZ]->(b:Szemely {egyezesKulcs: a.egyezesKulcs})
+                        WHERE masFa.tulajdonos <> sajatFa.tulajdonos
+                        MERGE (a)-[e:LEHETSEGES_EGYEZES]-(b)
+                          ON CREATE SET e.letrehozva = $most, e.lattak = []
+                        RETURN count(DISTINCT e)""")
+                .bindAll(Map.of("id", szemelyId, "most", LocalDateTime.now()))
+                .fetchAs(Long.class)
+                .one()
+                .orElse(0L);
+    }
+
     // Teljes újrakeresés az összes fa között (pl. a szabályok változása után); idempotens
     public long teljesKereses() {
         return neo4jClient.query("""

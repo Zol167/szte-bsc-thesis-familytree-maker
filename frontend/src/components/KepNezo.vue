@@ -11,6 +11,7 @@ import { keretHuzasbol, keretStilus } from '../utils/keret'
 const props = defineProps<{
   kep: KepDto
   szemelyek: SzemelyDto[] // a fa személyei, közülük lehet címkézni
+  szerkesztheto?: boolean // címkézés és törlés csak a fa tulajdonosának
 }>()
 
 const emit = defineEmits<{
@@ -200,7 +201,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', billentyu))
       </header>
       <p v-if="hiba" class="hiba-szoveg" role="alert">{{ hiba }}</p>
 
-      <button type="button" class="gomb elsodleges" :disabled="munka || !!rajzolas" @click="ujCimke">Új címke</button>
+      <button v-if="szerkesztheto" type="button" class="gomb elsodleges" :disabled="munka || !!rajzolas" @click="ujCimke">Új címke</button>
 
       <form v-if="ujKeret" class="uj-cimke" @submit.prevent="ujCimkeMentese">
         <label>
@@ -234,14 +235,16 @@ onBeforeUnmount(() => document.removeEventListener('keydown', billentyu))
       <section v-if="kivalasztottCimke" class="cimke-muveletek">
         <h3>{{ cimkeNeve(kivalasztottCimke) }}</h3>
         <div class="gombsor oszlop">
-          <button type="button" class="gomb" :disabled="munka" @click="ujrarajzolas(kivalasztottCimke.szemelyId)">Keret újrarajzolása</button>
-          <button v-if="!kivalasztottCimke.profilkep" type="button" class="gomb" :disabled="munka" @click="profilkepnek(kivalasztottCimke.szemelyId)">Legyen ez a profilképe</button>
+          <template v-if="szerkesztheto">
+            <button type="button" class="gomb" :disabled="munka" @click="ujrarajzolas(kivalasztottCimke.szemelyId)">Keret újrarajzolása</button>
+            <button v-if="!kivalasztottCimke.profilkep" type="button" class="gomb" :disabled="munka" @click="profilkepnek(kivalasztottCimke.szemelyId)">Legyen ez a profilképe</button>
+          </template>
           <button type="button" class="gomb" @click="emit('szemelyMegnyitas', kivalasztottCimke.szemelyId)">Megnyitás a fán</button>
-          <button type="button" class="gomb veszelyes" :disabled="munka" @click="cimkeTorlese(kivalasztottCimke.szemelyId)">Címke törlése</button>
+          <button v-if="szerkesztheto" type="button" class="gomb veszelyes" :disabled="munka" @click="cimkeTorlese(kivalasztottCimke.szemelyId)">Címke törlése</button>
         </div>
       </section>
 
-      <footer class="kep-nezo-lab">
+      <footer v-if="szerkesztheto" class="kep-nezo-lab">
         <template v-if="!torlesMegerosites">
           <button type="button" class="gomb veszelyes" @click="torlesMegerosites = true">Fotó törlése</button>
         </template>

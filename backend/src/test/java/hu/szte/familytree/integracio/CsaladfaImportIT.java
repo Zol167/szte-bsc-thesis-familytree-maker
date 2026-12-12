@@ -24,6 +24,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // A 3. sprint (import, gráfépítés, REST) ellenőrzése valódi Neo4j-jel
 class CsaladfaImportIT extends Neo4jIntegracioTeszt {
 
+    private static final String FELHASZNALO = "X-Felhasznalo";
+
     @Test
     void importEsGrafSzerkezet() throws Exception {
         String valasz = importValasz("dummy.ged", "Teszt", "anna");
@@ -101,13 +103,34 @@ class CsaladfaImportIT extends Neo4jIntegracioTeszt {
         assertEquals(3, szam(lista, "$[0].szemelyDb"));
         assertEquals(2, szam(lista, "$[0].csaladDb"));
 
-        mockMvc.perform(delete("/api/csaladfak/{id}", faId)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/csaladfak/{id}", faId).header(FELHASZNALO, "anna")).andExpect(status().isNoContent());
         assertEquals(0, darab("MATCH (n) RETURN count(n)"));
 
-        mockMvc.perform(delete("/api/csaladfak/{id}", faId))
+        mockMvc.perform(delete("/api/csaladfak/{id}", faId).header(FELHASZNALO, "anna"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.hiba").exists());
         mockMvc.perform(get("/api/csaladfak/{id}/graf", faId)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void azImportValaszaMegadjaAKarakterkeszletetEsAHianyossagokat() throws Exception {
+        // ANSEL kódolás (0xE2 + "a" = á) és egy nem létező személyre mutató hivatkozás
+        java.io.ByteArrayOutputStream ged = new java.io.ByteArrayOutputStream();
+        ged.writeBytes("0 HEAD\n1 CHAR ANSEL\n0 @I1@ INDI\n1 NAME Istv".getBytes(StandardCharsets.US_ASCII));
+        ged.write(0xE2);
+        ged.writeBytes("an /Kov".getBytes(StandardCharsets.US_ASCII));
+        ged.write(0xE2);
+        ged.writeBytes("acs/\n0 @F1@ FAM\n1 HUSB @I1@\n1 CHIL @I404@\n0 TRLR\n".getBytes(StandardCharsets.US_ASCII));
+        String valasz = mockMvc.perform(multipart("/api/csaladfak")
+                        .file(new MockMultipartFile("fajl", "ansel.ged", "text/plain", ged.toByteArray()))
+                        .param("nev", "ANSEL")
+                        .param("tulajdonos", "anna"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertEquals("ANSEL", JsonPath.read(valasz, "$.karakterkeszlet"));
+        List<String> figyelmeztetesek = JsonPath.read(valasz, "$.figyelmeztetesek");
+        assertTrue(figyelmeztetesek.get(0).contains("@I404@"), figyelmeztetesek.toString());
+        assertEquals("Kovács", JsonPath.read(lekeres("/api/csaladfak/{id}/graf", szam(valasz, "$.id")), "$.szemelyek[0].vezeteknev"));
     }
 
     @Test

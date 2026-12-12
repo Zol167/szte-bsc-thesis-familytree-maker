@@ -1,7 +1,9 @@
-# 4. sprint konzultációs demó – VS Code "REST Client" bővítmény (humao.rest-client)
+# Konzultációs demó (4–7. sprint) – VS Code "REST Client" bővítmény (humao.rest-client)
 # Futtatás: a kérések fölötti "Send Request" linkre kattintva, felülről lefelé.
 # Előfeltétel: docker compose up -d, mvn spring-boot:run (a dummy.ged "Demo" fa induláskor betöltődik),
 # és egy saját családi fotó a backend/demo-kep.jpg helyen (gitignore-olva, nem kerül a repóba).
+# A 7. sprint óta minden módosító kérés megadja a felhasználót (X-Felhasznalo fejléc); egy fát csak a
+# tulajdonosa szerkeszthet, különben 403. A GEDCOM-import kivétel: ott a tulajdonos az űrlap mezője.
 
 @host = http://localhost:8080
 
@@ -52,6 +54,7 @@ GET {{host}}/api/egyezesek?tulajdonos=demo
 ### 5. Fotó feltöltése a Demo fába
 # @name kep
 POST {{host}}/api/csaladfak/{{demoFaId}}/kepek
+X-Felhasznalo: demo
 Content-Type: multipart/form-data; boundary=HATAR
 
 --HATAR
@@ -71,24 +74,28 @@ GET {{host}}/api/csaladfak/{{demoFaId}}/graf
 
 ### 7a. Első személy megjelölése a fotón (relatív koordináták: 0–1, a kép méretéhez képest)
 PUT {{host}}/api/kepek/{{kepId}}/cimkek/{{szemely1}}
+X-Felhasznalo: demo
 Content-Type: application/json
 
 {"x": 0.10, "y": 0.15, "szelesseg": 0.25, "magassag": 0.40}
 
 ### 7b. Második személy megjelölése
 PUT {{host}}/api/kepek/{{kepId}}/cimkek/{{szemely2}}
+X-Felhasznalo: demo
 Content-Type: application/json
 
 {"x": 0.55, "y": 0.20, "szelesseg": 0.25, "magassag": 0.40}
 
 ### 8. Keret áthelyezése (ugyanaz a végpont: személyenként egy keret képenként)
 PUT {{host}}/api/kepek/{{kepId}}/cimkek/{{szemely1}}
+X-Felhasznalo: demo
 Content-Type: application/json
 
 {"x": 0.05, "y": 0.10, "szelesseg": 0.30, "magassag": 0.45}
 
 ### 9. Hibás keret (kilóg a képből) -> 400 {"hiba": ...}
 PUT {{host}}/api/kepek/{{kepId}}/cimkek/{{szemely1}}
+X-Felhasznalo: demo
 Content-Type: application/json
 
 {"x": 0.80, "y": 0.10, "szelesseg": 0.50, "magassag": 0.20}
@@ -101,6 +108,7 @@ GET {{host}}/api/kepek/{{kepId}}/fajl
 
 ### 12. Profilkép beállítása: az első személy kerete ezen a fotón
 PUT {{host}}/api/szemelyek/{{szemely1}}/profilkep
+X-Felhasznalo: demo
 Content-Type: application/json
 
 {"kepId": {{kepId}}}
@@ -113,15 +121,18 @@ GET {{host}}/api/szemelyek/{{szemely1}}/kepek
 
 ### 15. Címke törlése
 DELETE {{host}}/api/kepek/{{kepId}}/cimkek/{{szemely2}}
+X-Felhasznalo: demo
 
 ### 16. Teljes újrakeresés minden fa között (idempotens: nem keletkezik új él)
 POST {{host}}/api/egyezesek/ujrakereses
 
-### 17. Takarítás: Béla fájának törlése (az egyezések is törlődnek)
+### 17. Takarítás: Béla fájának törlése (az egyezések is törlődnek); csak Béla törölheti
 DELETE {{host}}/api/csaladfak/{{belaFaId}}
+X-Felhasznalo: bela
 
 ### 18. Fotó törlése (a fájl is lekerül a lemezről)
 DELETE {{host}}/api/kepek/{{kepId}}
+X-Felhasznalo: demo
 
 # --- 5. sprint: a frontend elrendező algoritmusának demója ---
 
@@ -147,3 +158,121 @@ Content-Type: text/plain
 
 ### 20. A gráf, amelyből a frontend rajzol. A böngészőben: http://localhost:5173/?fa=<a fenti válasz id-ja>
 GET {{host}}/api/csaladfak/{{kovacsImport.response.body.$.id}}/graf
+
+# --- 7. sprint: a családfa szerkesztése (CRUD) és a tulajdonosi jogosultság ---
+# A felületen ugyanez: "Új fa" gomb, a fa eszköztára ("Új személy", "Átnevezés"), és a személy panelje
+# ("Adatok szerkesztése", "+ Szülő / Házastárs / Gyermek", a családok szerkesztése).
+
+@ujFaId = {{ujFa.response.body.$.id}}
+@istvan = {{istvan.response.body.$.id}}
+@erzsebet = {{erzsebet.response.body.$.id}}
+@janos = {{janos.response.body.$.id}}
+@csaladId = {{csalad.response.body.$.id}}
+
+### 21. Új, üres családfa; a tulajdonos a fejlécben megadott felhasználó
+# @name ujFa
+POST {{host}}/api/csaladfak
+X-Felhasznalo: demo
+Content-Type: application/json
+
+{"nev": "Kézzel épített fa"}
+
+### 22. Átnevezés
+PATCH {{host}}/api/csaladfak/{{ujFaId}}
+X-Felhasznalo: demo
+Content-Type: application/json
+
+{"nev": "Kovács-ág (kézi)"}
+
+### 23. Új személy: a GEDCOM-azonosítót (@I1@) és a születési évet a backend adja
+# @name istvan
+POST {{host}}/api/csaladfak/{{ujFaId}}/szemelyek
+X-Felhasznalo: demo
+Content-Type: application/json
+
+{"vezeteknev": "Kovács", "keresztnev": "István", "nem": "M", "szuletesiDatum": "12 MAR 1842", "halalozasiDatum": "1910"}
+
+### 24. Második személy
+# @name erzsebet
+POST {{host}}/api/csaladfak/{{ujFaId}}/szemelyek
+X-Felhasznalo: demo
+Content-Type: application/json
+
+{"vezeteknev": "Szabó", "keresztnev": "Erzsébet", "nem": "F", "szuletesiDatum": "ABT 1846"}
+
+### 25. Harmadik személy
+# @name janos
+POST {{host}}/api/csaladfak/{{ujFaId}}/szemelyek
+X-Felhasznalo: demo
+Content-Type: application/json
+
+{"vezeteknev": "Kovács", "keresztnev": "János", "nem": "M", "szuletesiDatum": "1868"}
+
+### 26. Család: két szülő és egy gyermek (legfeljebb két szülő, legalább két tag)
+# @name csalad
+POST {{host}}/api/csaladfak/{{ujFaId}}/csaladok
+X-Felhasznalo: demo
+Content-Type: application/json
+
+{"szuloIdk": [{{istvan}}, {{erzsebet}}], "gyermekIdk": [{{janos}}], "hazassagDatum": "1866"}
+
+### 27. Személy módosítása (a teljes adatlap; az üres mező törli az értéket); az egyezési kulcs is frissül
+PUT {{host}}/api/szemelyek/{{janos}}
+X-Felhasznalo: demo
+Content-Type: application/json
+
+{"vezeteknev": "Kovács", "keresztnev": "János", "nem": "M", "szuletesiDatum": "3 JUN 1868"}
+
+### 28. Más felhasználó nem szerkesztheti -> 403 "Ezt a családfát csak a tulajdonosa (demo) szerkesztheti"
+PUT {{host}}/api/szemelyek/{{janos}}
+X-Felhasznalo: bela
+Content-Type: application/json
+
+{"vezeteknev": "Hamis"}
+
+### 29. Felhasználó nélkül sem -> 403
+DELETE {{host}}/api/szemelyek/{{janos}}
+
+### 30. Körkörös rokonság (a gyermek nem lehet az apja szülője) -> 400, a tranzakció visszagörgetődik
+POST {{host}}/api/csaladfak/{{ujFaId}}/csaladok
+X-Felhasznalo: demo
+Content-Type: application/json
+
+{"szuloIdk": [{{janos}}], "gyermekIdk": [{{istvan}}]}
+
+### 31. Hibás család: három szülő -> 400
+POST {{host}}/api/csaladfak/{{ujFaId}}/csaladok
+X-Felhasznalo: demo
+Content-Type: application/json
+
+{"szuloIdk": [{{istvan}}, {{erzsebet}}, {{janos}}], "gyermekIdk": []}
+
+### 32. A kézzel épített fa gráfja és GEDCOM-exportja
+GET {{host}}/api/csaladfak/{{ujFaId}}/graf
+
+###
+GET {{host}}/api/csaladfak/{{ujFaId}}/export
+
+### 33. Személy törlése: a kapcsolatai is törlődnek; a család két taggal megmarad
+DELETE {{host}}/api/szemelyek/{{erzsebet}}
+X-Felhasznalo: demo
+
+### 34. Család törlése (a tagjai megmaradnak)
+DELETE {{host}}/api/csaladok/{{csaladId}}
+X-Felhasznalo: demo
+
+### 35. Ékezetes felhasználónév: a HTTP-fejléc csak Latin-1 lehet, ezért URL-kódolva ("Ödön")
+# @name odonFa
+POST {{host}}/api/csaladfak
+X-Felhasznalo: %C3%96d%C3%B6n
+Content-Type: application/json
+
+{"nev": "Ödön fája"}
+
+### 36. Takarítás: Ödön fáját csak Ödön törölheti, a kézzel épített fát a demo felhasználó
+DELETE {{host}}/api/csaladfak/{{odonFa.response.body.$.id}}
+X-Felhasznalo: %C3%96d%C3%B6n
+
+###
+DELETE {{host}}/api/csaladfak/{{ujFaId}}
+X-Felhasznalo: demo

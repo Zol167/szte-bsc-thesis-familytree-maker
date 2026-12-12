@@ -8,6 +8,7 @@ import KepNezo from './KepNezo.vue'
 const props = defineProps<{
   graf: CsaladfaGrafDto
   nyitandoKepId?: number | null // pl. a személy paneljéről megnyitott fotó
+  szerkesztheto?: boolean // feltöltés és címkézés csak a fa tulajdonosának
 }>()
 
 const emit = defineEmits<{
@@ -89,7 +90,7 @@ function bezar() {
   <section class="kepek-nezet" aria-labelledby="kepek-cim">
     <header class="kepek-fejlec">
       <h2 id="kepek-cim">Fotók <span class="darab">{{ kepek.length }}</span></h2>
-      <form class="feltoltes" @submit.prevent="feltolt">
+      <form v-if="szerkesztheto" class="feltoltes" @submit.prevent="feltolt">
         <input
           ref="fajlValaszto"
           type="file"
@@ -102,12 +103,13 @@ function bezar() {
           {{ feltoltes ? 'Feltöltés…' : 'Feltöltés' }}
         </button>
       </form>
+      <p v-else class="csak-olvashato">Csak olvasható: fotót {{ graf.tulajdonos }} tölthet fel és címkézhet</p>
     </header>
 
     <p v-if="hiba" class="hiba-szoveg" role="alert">{{ hiba }}</p>
     <p v-else-if="betoltes" class="halvany-szoveg">Betöltés…</p>
     <p v-else-if="kepek.length === 0" class="ures-allapot">
-      Ehhez a családfához még nincs fotó. Tölts fel egyet, és jelöld meg rajta a családtagokat.
+      Ehhez a családfához még nincs fotó.<template v-if="szerkesztheto"> Tölts fel egyet, és jelöld meg rajta a családtagokat.</template>
     </p>
     <ul v-else class="kep-racs">
       <li v-for="kep in kepek" :key="kep.id">
@@ -123,6 +125,7 @@ function bezar() {
       <KepNezo
         :kep="nyitottKep"
         :szemelyek="graf.szemelyek"
+        :szerkesztheto="szerkesztheto"
         @valtozott="kepValtozott"
         @torolve="kepTorolve"
         @bezar="bezar"

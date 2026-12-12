@@ -134,4 +134,116 @@ class GedcomParserServiceTest {
         assertNull(GedcomParserService.evKinyerese("unknown"));
         assertNull(GedcomParserService.evKinyerese(null));
     }
+
+    // --- 7. sprint: valós, hiányos és aszimmetrikus fájlok ---
+
+    @Test
+    void aszimmetrikusKapcsolatok_csakASzemelyOldalanJelolve() {
+        GedcomAdatbazis adat = szovegbol("""
+                0 HEAD
+                0 @I1@ INDI
+                1 NAME Apa /Nagy/
+                1 SEX M
+                1 FAMS @F1@
+                0 @I2@ INDI
+                1 NAME Anya /Kis/
+                1 SEX F
+                1 FAMS @F1@
+                0 @I3@ INDI
+                1 NAME Gyerek /Nagy/
+                1 FAMC @F1@
+                0 @F1@ FAM
+                1 MARR
+                2 DATE 1900
+                0 TRLR
+                """);
+        Csalad f1 = adat.getCsaladok().get("@F1@");
+        assertEquals("@I1@", f1.getHusbId());
+        assertEquals("@I2@", f1.getWifeId());
+        assertEquals(List.of("@I3@"), f1.getChilIds());
+        assertTrue(adat.getFigyelmeztetesek().get(0).startsWith("3 kapcsolat csak a személy rekordjában"));
+    }
+
+    @Test
+    void famRekordNelkuliCsaladotLetrehoz() {
+        GedcomAdatbazis adat = szovegbol("""
+                0 HEAD
+                0 @I1@ INDI
+                1 NAME Szülő /Egy/
+                1 FAMS @F9@
+                0 @I2@ INDI
+                1 NAME Gyerek /Egy/
+                1 FAMC @F9@
+                0 TRLR
+                """);
+        Csalad f9 = adat.getCsaladok().get("@F9@");
+        assertNotNull(f9);
+        assertEquals("@I1@", f9.getHusbId());
+        assertEquals(List.of("@I2@"), f9.getChilIds());
+        assertTrue(adat.getFigyelmeztetesek().stream().anyMatch(f -> f.contains("nem volt FAM rekordja") && f.contains("@F9@")));
+    }
+
+    @Test
+    void nemLetezoSzemelyreMutatoHivatkozasFigyelmeztet() {
+        GedcomAdatbazis adat = szovegbol("""
+                0 HEAD
+                0 @I1@ INDI
+                1 NAME Egyetlen /Személy/
+                0 @F1@ FAM
+                1 HUSB @I1@
+                1 WIFE @I404@
+                1 CHIL @I405@
+                0 TRLR
+                """);
+        assertTrue(adat.getFigyelmeztetesek().stream().anyMatch(f -> f.startsWith("2 hivatkozás nem létező személyre") && f.contains("@I404@")));
+    }
+
+    @Test
+    void perjelNelkuliNevAGivnEsSurnAlrekordokbol() {
+        GedcomAdatbazis adat = szovegbol("""
+                0 HEAD
+                0 @I1@ INDI
+                1 NAME John Smith
+                2 GIVN John
+                2 SURN Smith
+                0 @I2@ INDI
+                1 NAME
+                2 GIVN Csak
+                2 SURN Alrekord
+                0 TRLR
+                """);
+        assertEquals("John", adat.getSzemelyek().get("@I1@").getKeresztnev());
+        assertEquals("Smith", adat.getSzemelyek().get("@I1@").getVezeteknev());
+        assertEquals("Csak", adat.getSzemelyek().get("@I2@").getKeresztnev());
+        assertEquals("Alrekord", adat.getSzemelyek().get("@I2@").getVezeteknev());
+    }
+
+    @Test
+    void tobbSzokozTabulatorEsKisbetusNem() {
+        GedcomAdatbazis adat = szovegbol("0 HEAD\n0 @I1@ INDI\n1  NAME\tAnna   /Nagy/\n1 SEX f\n0 TRLR\n");
+        Szemely anna = adat.getSzemelyek().get("@I1@");
+        assertEquals("Anna", anna.getKeresztnev());
+        assertEquals("Nagy", anna.getVezeteknev());
+        assertEquals("F", anna.getNem());
+    }
+
+    @Test
+    void regiMacSorvegek() {
+        GedcomAdatbazis adat = szovegbol("0 HEAD\r0 @I1@ INDI\r1 NAME Anna /Nagy/\r0 TRLR\r");
+        assertEquals("Nagy", adat.getSzemelyek().get("@I1@").getVezeteknev());
+    }
+
+    @Test
+    void utf16Fajl() {
+        GedcomAdatbazis adat = parser.parseGedcom(new ByteArrayInputStream(
+                "﻿0 HEAD\r\n1 CHAR UNICODE\r\n0 @I1@ INDI\r\n1 NAME Ödön /Kovács/\r\n0 TRLR\r\n".getBytes(StandardCharsets.UTF_16LE)));
+        assertEquals("UTF-16LE", adat.getKarakterkeszlet());
+        assertEquals("Ödön", adat.getSzemelyek().get("@I1@").getKeresztnev());
+    }
+
+    @Test
+    void nemGedcomFajlErthetoHibaval() {
+        GedcomParseException e = assertThrows(GedcomParseException.class, () -> szovegbol("Név;Születés\nKovács;1900\n"));
+        assertTrue(e.getMessage().startsWith("A fájl nem GEDCOM formátumú"));
+    }
 }

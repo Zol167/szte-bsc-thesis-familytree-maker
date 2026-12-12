@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.vue'
-import { fetchHelyettesites, GRAF, mutato } from '../components/__tests__/tesztAdatok'
+import { fetchHelyettesites, GRAF, mutato, szemely } from '../components/__tests__/tesztAdatok'
 
 const FAK = [{ id: 1, nev: 'Kovács család', tulajdonos: 'demo', importIdo: '2026-11-20T10:00:00', szemelyDb: 5, csaladDb: 2, egyezesDb: 0 }]
 
@@ -50,6 +50,84 @@ describe('App (a backend helyettesítésével)', () => {
     await flushPromises()
     expect(w.find('.kepek-nezet').exists()).toBe(true)
     expect(window.location.search).toContain('lap=fotok')
+    w.unmount()
+  })
+
+  it('a saját fán szerkesztő eszköztár, más felhasználó fáján csak olvasható jelzés', async () => {
+    const sajat = mount(App)
+    await flushPromises()
+    expect(sajat.find('.fa-muveletek').text()).toContain('Új személy')
+    expect(sajat.find('.fa-muveletek').text()).toContain('Átnevezés')
+    sajat.unmount()
+
+    localStorage.setItem('csaladfa.felhasznalo', 'bela')
+    const masik = mount(App)
+    await flushPromises()
+    expect(masik.find('.csak-olvashato').text()).toBe('Csak olvasható: demo fája')
+    expect(masik.text()).not.toContain('Új személy')
+    masik.unmount()
+  })
+
+  it('új személy felvétele: a fa frissül, és az új személy lesz kiválasztva', async () => {
+    const uj = szemely(6, 'Kovács', 'Ödön', 'M', 1901)
+    let graf = GRAF
+    const { hivasok } = fetchHelyettesites({
+      'GET /api/csaladfak': FAK,
+      'GET /api/csaladfak/1/graf': () => graf,
+      'GET /api/egyezesek?tulajdonos=demo': { olvasatlanDb: 0, egyezesek: [] },
+      'GET /api/szemelyek/6/kepek': [],
+      'POST /api/csaladfak/1/szemelyek': () => {
+        graf = { ...GRAF, szemelyek: [...GRAF.szemelyek, uj] }
+        return uj
+      },
+    })
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await w.findAll('.fa-muveletek button').find((b) => b.text() === 'Új személy')!.trigger('click')
+    const mezok = w.findAll('.parbeszed input[type="text"]')
+    await mezok[0].setValue('Kovács')
+    await mezok[1].setValue('Ödön')
+    await w.find('form.parbeszed').trigger('submit')
+    await flushPromises()
+
+    const keres = hivasok.find((h) => h.kulcs === 'POST /api/csaladfak/1/szemelyek')!
+    expect(new Headers(keres.init?.headers).get('X-Felhasznalo')).toBe('demo')
+    expect(w.find('.parbeszed').exists()).toBe(false)
+    expect(w.findAll('g.szemely-kartya')).toHaveLength(6)
+    expect(w.find('.szemely-panel h2').text()).toBe('Kovács Ödön')
+    w.unmount()
+  })
+
+  it('üres fa: a tulajdonost az első személy felvételére hívja', async () => {
+    fetchHelyettesites({
+      'GET /api/csaladfak': FAK,
+      'GET /api/csaladfak/1/graf': { ...GRAF, szemelyek: [], csaladok: [], profilkepek: [] },
+      'GET /api/egyezesek?tulajdonos=demo': { olvasatlanDb: 0, egyezesek: [] },
+    })
+    const w = mount(App)
+    await flushPromises()
+    expect(w.find('.ures-allapot').text()).toContain('„Kovács család” családfa még üres')
+    await w.find('.ures-allapot button').trigger('click')
+    expect(w.find('.parbeszed h2').text()).toBe('Új személy')
+    w.unmount()
+  })
+
+  it('a fa átnevezése', async () => {
+    const { hivasok } = fetchHelyettesites({
+      'GET /api/csaladfak': FAK,
+      'GET /api/csaladfak/1/graf': GRAF,
+      'GET /api/egyezesek?tulajdonos=demo': { olvasatlanDb: 0, egyezesek: [] },
+      'PATCH /api/csaladfak/1': null,
+    })
+    const w = mount(App)
+    await flushPromises()
+    await w.findAll('.fa-muveletek button').find((b) => b.text() === 'Átnevezés')!.trigger('click')
+    await w.find('.atnevezes input').setValue('Kovácsok')
+    await w.find('.atnevezes').trigger('submit')
+    await flushPromises()
+    const keres = hivasok.find((h) => h.kulcs === 'PATCH /api/csaladfak/1')!
+    expect(JSON.parse(keres.init!.body as string)).toEqual({ nev: 'Kovácsok' })
+    expect(w.find('.atnevezes').exists()).toBe(false)
     w.unmount()
   })
 })

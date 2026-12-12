@@ -22,9 +22,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // Fotók és fotó-taggelés (4. sprint)
 class KepCimkezesIT extends Neo4jIntegracioTeszt {
 
+    private static final String FELHASZNALO = "X-Felhasznalo";
+
     private long kepFeltoltes(long faId) throws Exception {
         String valasz = mockMvc.perform(multipart("/api/csaladfak/{faId}/kepek", faId)
-                        .file(new MockMultipartFile("fajl", "csalad.png", "image/png", pngKep(40, 30))))
+                        .file(new MockMultipartFile("fajl", "csalad.png", "image/png", pngKep(40, 30)))
+                        .header(FELHASZNALO, "anna"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return szam(valasz, "$.id");
@@ -32,7 +35,7 @@ class KepCimkezesIT extends Neo4jIntegracioTeszt {
 
     private ResultActions cimkezes(long kepId, long szemelyId, double x, double y, double szelesseg, double magassag)
             throws Exception {
-        return mockMvc.perform(put("/api/kepek/{kepId}/cimkek/{szemelyId}", kepId, szemelyId)
+        return mockMvc.perform(put("/api/kepek/{kepId}/cimkek/{szemelyId}", kepId, szemelyId).header(FELHASZNALO, "anna")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"x": %s, "y": %s, "szelesseg": %s, "magassag": %s}""".formatted(x, y, szelesseg, magassag)));
@@ -48,7 +51,8 @@ class KepCimkezesIT extends Neo4jIntegracioTeszt {
         byte[] png = pngKep(40, 30);
         String kep = mockMvc.perform(multipart("/api/csaladfak/{faId}/kepek", faId)
                         .file(new MockMultipartFile("fajl", "csalad.png", "image/png", png))
-                        .param("leiras", "Családi fotó"))
+                        .param("leiras", "Családi fotó")
+                        .header(FELHASZNALO, "anna"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         long kepId = szam(kep, "$.id");
@@ -69,23 +73,25 @@ class KepCimkezesIT extends Neo4jIntegracioTeszt {
                 .andExpect(content().bytes(png));
         assertEquals(Set.of(kepId), szamok(lekeres("/api/csaladfak/{id}/kepek", faId), "$[*].id"));
 
-        mockMvc.perform(delete("/api/kepek/{id}", kepId)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/kepek/{id}", kepId).header(FELHASZNALO, "anna")).andExpect(status().isNoContent());
         assertEquals(0, kepfajlokSzama());
         mockMvc.perform(get("/api/kepek/{id}", kepId))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.hiba").exists());
-        mockMvc.perform(delete("/api/kepek/{id}", kepId)).andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/kepek/{id}", kepId).header(FELHASZNALO, "anna")).andExpect(status().isNotFound());
     }
 
     @Test
     void nemKepEsNemLetezoFaElutasitva() throws Exception {
         long faId = importalas("dummy.ged", "Teszt", "anna");
         mockMvc.perform(multipart("/api/csaladfak/{faId}/kepek", faId)
-                        .file(new MockMultipartFile("fajl", "level.txt", "text/plain", "szöveg".getBytes(StandardCharsets.UTF_8))))
+                        .file(new MockMultipartFile("fajl", "level.txt", "text/plain", "szöveg".getBytes(StandardCharsets.UTF_8)))
+                        .header(FELHASZNALO, "anna"))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.hiba").exists());
         mockMvc.perform(multipart("/api/csaladfak/{faId}/kepek", 999_999_999L)
-                        .file(new MockMultipartFile("fajl", "csalad.png", "image/png", pngKep(4, 4))))
+                        .file(new MockMultipartFile("fajl", "csalad.png", "image/png", pngKep(4, 4)))
+                        .header(FELHASZNALO, "anna"))
                 .andExpect(status().isNotFound());
         assertEquals(0, kepfajlokSzama());
         assertEquals(0, darab("MATCH (k:Kep) RETURN count(k)"));
@@ -117,8 +123,8 @@ class KepCimkezesIT extends Neo4jIntegracioTeszt {
 
         assertEquals(Set.of(kepId), szamok(lekeres("/api/szemelyek/{id}/kepek", i1), "$[*].id"));
 
-        mockMvc.perform(delete("/api/kepek/{kepId}/cimkek/{szemelyId}", kepId, i2)).andExpect(status().isNoContent());
-        mockMvc.perform(delete("/api/kepek/{kepId}/cimkek/{szemelyId}", kepId, i2)).andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/kepek/{kepId}/cimkek/{szemelyId}", kepId, i2).header(FELHASZNALO, "anna")).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/kepek/{kepId}/cimkek/{szemelyId}", kepId, i2).header(FELHASZNALO, "anna")).andExpect(status().isNotFound());
         assertEquals(Set.of(i1), szamok(lekeres("/api/kepek/{id}", kepId), "$.cimkek[*].szemelyId"));
         assertEquals(0, szam(lekeres("/api/szemelyek/{id}/kepek", i2), "$.length()"));
     }
@@ -151,7 +157,7 @@ class KepCimkezesIT extends Neo4jIntegracioTeszt {
         cimkezes(kep1, i1, 0.1, 0.2, 0.3, 0.4).andExpect(status().isOk());
         cimkezes(kep2, i1, 0.5, 0.5, 0.25, 0.25).andExpect(status().isOk());
 
-        mockMvc.perform(put("/api/szemelyek/{id}/profilkep", i1)
+        mockMvc.perform(put("/api/szemelyek/{id}/profilkep", i1).header(FELHASZNALO, "anna")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"kepId\": " + kep1 + "}"))
                 .andExpect(status().isNoContent());
         String graf = lekeres("/api/csaladfak/{id}/graf", faId);
@@ -165,7 +171,7 @@ class KepCimkezesIT extends Neo4jIntegracioTeszt {
         assertEquals(30, szam(graf, "$.profilkepek[0].kepMagassag"));
 
         // Másik fotóra cserélve csak egy profilkép marad
-        mockMvc.perform(put("/api/szemelyek/{id}/profilkep", i1)
+        mockMvc.perform(put("/api/szemelyek/{id}/profilkep", i1).header(FELHASZNALO, "anna")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"kepId\": " + kep2 + "}"))
                 .andExpect(status().isNoContent());
         graf = lekeres("/api/csaladfak/{id}/graf", faId);
@@ -174,11 +180,11 @@ class KepCimkezesIT extends Neo4jIntegracioTeszt {
         assertEquals(1, darab("MATCH (:Szemely)-[r:SZEREPEL_RAJTA {profilkep: true}]->(:Kep) RETURN count(r)"));
 
         // Aki nincs megjelölve a képen, annak az nem lehet profilképe
-        mockMvc.perform(put("/api/szemelyek/{id}/profilkep", i3)
+        mockMvc.perform(put("/api/szemelyek/{id}/profilkep", i3).header(FELHASZNALO, "anna")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"kepId\": " + kep1 + "}"))
                 .andExpect(status().isBadRequest());
 
-        mockMvc.perform(delete("/api/szemelyek/{id}/profilkep", i1)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/szemelyek/{id}/profilkep", i1).header(FELHASZNALO, "anna")).andExpect(status().isNoContent());
         assertEquals(0, szam(lekeres("/api/csaladfak/{id}/graf", faId), "$.profilkepek.length()"));
     }
 
@@ -190,7 +196,7 @@ class KepCimkezesIT extends Neo4jIntegracioTeszt {
         cimkezes(kepId, szemelyId(faId, "@I1@"), 0.1, 0.1, 0.2, 0.2).andExpect(status().isOk());
         assertEquals(2, kepfajlokSzama());
 
-        mockMvc.perform(delete("/api/csaladfak/{id}", faId)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/csaladfak/{id}", faId).header(FELHASZNALO, "anna")).andExpect(status().isNoContent());
         assertEquals(0, kepfajlokSzama());
         assertEquals(0, darab("MATCH (n) RETURN count(n)"));
     }

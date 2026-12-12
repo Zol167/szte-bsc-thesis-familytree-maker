@@ -6,6 +6,7 @@ import { koordinatakSzamitasa } from './koordinatak'
 import { kezdoSorrend, sorrendOptimalizalas, type Kontextus } from './sorrend'
 import {
   ALAP_BEALLITASOK,
+  type BemenetiSzemely,
   type ElhelyezettSzemely,
   type Elrendezes,
   type ElrendezesBeallitasok,
@@ -35,12 +36,16 @@ export function elrendezes(bemenet: ElrendezesBemenet, be: ElrendezesBeallitasok
   let keresztezesek = 0
   let elozoEgyszemelyes = false
 
+  const bemenetiSzemelyek = new Map(bemenet.szemelyek.map((sz) => [sz.id, sz]))
   for (const komponens of komponensek(graf)) {
-    const { generacio, korkoros } = generaciokKiosztasa(komponens, graf)
+    const { generacio, korkoros, utkozes } = generaciokKiosztasa(komponens, graf)
     if (korkoros) {
+      const erintettek = utkozes.map((id) => szemelyFelirat(bemenetiSzemelyek.get(id), id)).join(', ')
       figyelmeztetesek.push(
-        `Egy ${komponens.szemelyIdk.length} fős ágban körkörös szülő–gyermek kapcsolat van ` +
-          '(valaki a saját őse); ott a generációk nem lehetnek teljesen helyesek.',
+        'Ellentmondó generációk: a házastársak egy sorba, a gyermekek a szüleik alá kerülnének, de itt ez ' +
+          'egyszerre nem teljesíthető (pl. valaki a mostohaszülője házastársa lett, vagy valaki a saját őse). ' +
+          `Érintettek: ${erintettek}. Az ellentmondó szülő–gyermek kapcsolatot a sorok kiosztásánál kihagytuk, ` +
+          'ott a gyermek nem a szülője alatti sorban áll.',
       )
     }
     const egysegek = egysegekKepzese(komponens, graf, generacio)
@@ -77,4 +82,11 @@ export function elrendezes(bemenet: ElrendezesBemenet, be: ElrendezesBeallitasok
     keresztezesek,
     figyelmeztetesek,
   }
+}
+
+// "Kovács István (@I1@)"; név nélkül a GEDCOM-azonosító vagy a belső azonosító
+function szemelyFelirat(sz: BemenetiSzemely | undefined, id: number): string {
+  const nev = [sz?.vezeteknev, sz?.keresztnev].filter(Boolean).join(' ')
+  if (nev) return sz?.gedcomId ? `${nev} (${sz.gedcomId})` : nev
+  return sz?.gedcomId ?? `#${id}`
 }
